@@ -28,7 +28,8 @@ if [ "$(cat vendor/stamp 2>/dev/null)" != "$STAMP" ]; then
     git config core.autocrlf false
     git config remote.origin.promisor true
     git config remote.origin.partialclonefilter blob:none
-    git sparse-checkout set --no-cone /src/ /Cargo.toml /LICENSE /models/en-es-it-pt.tzf.gz /models/silero_vad.onnx.gz
+    # Through stdin: Git Bash turns arguments that start with / into Windows paths.
+    printf '%s\n' /src/ /Cargo.toml /LICENSE /models/en-es-it-pt.tzf.gz /models/silero_vad.onnx.gz | git sparse-checkout set --no-cone --stdin
     git fetch -q --depth 1 --filter=blob:none origin "$TINYASR_COMMIT"
     git checkout -q FETCH_HEAD
     git apply ../../beam-guard.patch # upstream issue 91; drop it once pull request 92 is in the pinned commit

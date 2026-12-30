@@ -35,7 +35,7 @@ test("backup: password, snapshots, restored paths", () => {
   const list = snapshotChoices(JSON.stringify([{ short_id: "aaa", time: "2026-10-01T10:00:00.123456789Z" }, { short_id: "bbb", time: "2026-10-02T10:00:00Z" }]));
   assert.deepEqual(list.map((x) => x.id), ["bbb", "aaa"], "newest first");
   assert.match(list[0].name, /2026.*·  bbb$/);
-  assert.equal(restoredPath("/t", "/home/me", "linux"), "/t/home/me");
+  assert.match(restoredPath("/t", "/home/me", "linux"), /^[\\/]t[\\/]home[\\/]me$/); // (the separator is the machine's own)
   assert.match(restoredPath("C:\\t", "C:\\Users\\me", "win32"), /t[\\/]C[\\/]Users[\\/]me$/);
 });
 
