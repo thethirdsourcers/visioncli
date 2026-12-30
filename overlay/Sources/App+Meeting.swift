@@ -123,26 +123,28 @@ extension AppDelegate {
     }
 
     /// The engine picked in Settings → Voice. Wispr Flow only dictates live (it can't take recorded audio), so it,
-    /// like a missing engine, falls back to Parakeet, then Whisper, then Apple's recognizer. A running engine is
+    /// like a missing engine, falls back to Parakeet (never to TinyASR, which has to be picked), then Whisper, then Apple's recognizer. A running engine is
     /// shared with voice questions; otherwise one is started for the meeting. Returns its name, or nil.
     private func startMeetingEngine() -> String? {
         let order: [String]
         switch Settings.sttEngine {
         case "parakeet": order = ["parakeet", "whisper", "apple"]
+        case "tinyasr": order = ["tinyasr", "parakeet", "whisper", "apple"]
         case "whisper": order = ["whisper", "parakeet", "apple"]
         case "apple": order = ["apple", "parakeet", "whisper"]
         default: order = ["parakeet", "whisper", "apple"]
         }
         for kind in order {
             switch kind {
-            case "parakeet":
-                if parakeet == nil {
-                    guard ParakeetEngine.binary != nil else { continue }
-                    meetingParakeet = ParakeetEngine()
-                    meetingParakeet?.start()
+            case "parakeet", "tinyasr":
+                let helper = SpeechHelper.Kind(rawValue: kind)!
+                if speechHelper?.kind != helper {
+                    guard helper.binary != nil else { continue }
+                    meetingHelper = SpeechHelper(helper)
+                    meetingHelper?.start()
                 }
-                meetingSTT = "parakeet"
-                return "Parakeet"
+                meetingSTT = kind
+                return helper.title
             case "whisper":
                 if whisper == nil {
                     guard let w = WhisperEngine(cfg: cfg, model: Settings.whisperModel) else { continue }
@@ -161,8 +163,8 @@ extension AppDelegate {
     }
 
     private func stopMeetingEngines() {
-        meetingParakeet?.stop()
-        meetingParakeet = nil
+        meetingHelper?.stop()
+        meetingHelper = nil
         meetingWhisper?.stop()
         meetingWhisper = nil
     }
@@ -173,8 +175,8 @@ extension AppDelegate {
         case "apple":
             AppleFileSpeech.transcribe(wav, locale: cfg.locale, done)
             return
-        case "parakeet":
-            if let p = parakeet ?? meetingParakeet, p.ready { p.transcribe(wav, vocabulary: [], timeout: 15, done); return }
+        case "parakeet", "tinyasr":
+            if let p = meetingHelper ?? speechHelper, p.ready { p.transcribe(wav, vocabulary: [], timeout: 15, done); return }
         default:
             if let w = whisper ?? meetingWhisper, w.ready { w.transcribe(wav, prompt: "", timeout: 15, done); return }
         }

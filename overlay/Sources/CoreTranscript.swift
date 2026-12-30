@@ -37,3 +37,21 @@ enum JSONLines {
         return out
     }
 }
+
+extension JSONLines {
+    /// The lines that contain every needle, searched as bytes: String.contains took minutes of CPU on a day's transcripts.
+    static func matching(_ data: Data, _ needles: [String]) -> [Data] {
+        let needles = needles.map { Array($0.utf8) }
+        return data.withUnsafeBytes { raw in
+            guard var p = raw.baseAddress else { return [] }
+            let end = p + raw.count
+            var out: [Data] = []
+            while p < end {
+                let stop = memchr(p, 0x0A, end - p).map { UnsafeRawPointer($0) } ?? end
+                if needles.allSatisfy({ memmem(p, stop - p, $0, $0.count) != nil }) { out.append(Data(bytes: p, count: stop - p)) }
+                p = stop + 1
+            }
+            return out
+        }
+    }
+}

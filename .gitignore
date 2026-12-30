@@ -7,6 +7,8 @@ release/
 .claude/settings.local.json
 overlay/helpers/parakeet/vendor/
 overlay/helpers/parakeet/.build/
+overlay/helpers/tinyasr/vendor/
+overlay/helpers/tinyasr/.build/
 app/build/
 app/dist/
 graphify-out/

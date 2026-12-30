@@ -35,7 +35,7 @@ final class ResourceUsage: ObservableObject {
     static func label(_ command: String) -> String? {
         let rules: [(String, String)] = [
             ("kokoro_server", "Kokoro voice"), ("chatterbox_server", "Chatterbox voice"),
-            ("whisper-server", "Whisper speech model"), ("parakeet", "Parakeet speech model"),
+            ("whisper-server", "Whisper speech model"), ("parakeet", "Parakeet speech model"), ("tinyasr-server", "TinyASR speech model"),
             ("VisionCLI.app/Contents/MacOS", "VisionCLI app"), ("visioncli/dist/index.js", "VisionCLI tools (MCP server)"),
             ("browserd", "Browser control"),
         ]

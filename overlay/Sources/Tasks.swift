@@ -189,17 +189,20 @@ final class CrashWatcher {
 
     private func poll() {
         guard primed else { return }
+        let known = seen
         queue.async { [weak self] in
             guard let self else { return }
-            let found = self.files()
-            DispatchQueue.main.async { self.check(found) }
+            let new = self.files().filter { !known.contains($0.lastPathComponent) }
+            let users = new.filter { f in (try? Data(contentsOf: f)).map { CrashReport.isUsersApp(f.lastPathComponent, $0) } ?? true }
+            DispatchQueue.main.async { self.check(new, users: Set(users)) }
         }
     }
 
-    private func check(_ found: [URL]) {
+    private func check(_ found: [URL], users: Set<URL>) {
         guard timer != nil else { return } // stopped meanwhile
         for f in found where !seen.contains(f.lastPathComponent) {
             seen.insert(f.lastPathComponent)
+            guard users.contains(f) else { continue }
             let name = f.deletingPathExtension().lastPathComponent
             // e.g. "MyApp-2026-10-05-153012" → "MyApp"
             let app = name.replacingOccurrences(of: #"[-_]\d{4}-\d{2}-\d{2}-\d{6}.*$"#, with: "", options: .regularExpression)

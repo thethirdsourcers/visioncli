@@ -75,7 +75,8 @@ If something doesn't work, check System Settings → Privacy & Security, and Vis
 
 | Add | Get | How |
 |---|---|---|
-| **Parakeet** | Fastest local transcription (~0.3s on the Neural Engine) that spells your project's class names right. Apple Silicon | VisionCLI menu → Settings… → Voice → Speech recognition → **Parakeet** (downloads ~600 MB on first use) |
+| **Parakeet** | Accurate local transcription (~0.3s on the Neural Engine) that spells your project's class names right. Apple Silicon | VisionCLI menu → Settings… → Voice → Speech recognition → **Parakeet** (downloads ~600 MB on first use) |
+| **TinyASR** | Fastest and lightest local transcription ([tinyasr](https://github.com/dkaraush/tinyasr), ~0.1s on the CPU, ~120 MB of memory). English; less accurate with class names than Parakeet. Apple Silicon | VisionCLI menu → Settings… → Voice → Speech recognition → **TinyASR** (included, no download) |
 | **Wispr Flow** | Use your own Wispr Flow account: hold ⌥ and speak as usual | Have Flow running with its push-to-talk key on fn, then pick **Wispr Flow** in Speech Recognition |
 | **Whisper** | More accurate transcription of names and jargon (~0.7s, local) | VisionCLI menu → Settings… → Voice → Speech recognition → Whisper **Download…** (installs `whisper-cpp` via Homebrew, then downloads the ~490 MB model) |
 | **Kokoro** | Natural voices for spoken answers (local) | VisionCLI menu → Settings… → Voice → Natural voices **Download…** (installs [`uv`](https://docs.astral.sh/uv/) if needed, then downloads ~350 MB) |
@@ -179,7 +180,7 @@ Slash commands: `/mcp__visioncli__see <question>`, `/mcp__visioncli__point <ques
 | `list_windows`, `select_region`, `clipboard_image` | Pick a window, drag a box, or use the clipboard image |
 | `device_screenshot` | Clean iOS Simulator (needs Xcode) or Android (`adb`) screenshot |
 | `db_schema`, `db_query` | Tables, columns, foreign keys; single read-only SELECT/SHOW/DESCRIBE/EXPLAIN/WITH queries in a read-only transaction (MySQL, Postgres, SQLite from `.env`) |
-| `browser_tabs`, `browser_open`, `browser_switch_tab`, `browser_navigate`, `browser_read`, `browser_elements`, `browser_click`, `browser_type`, `browser_select`, `browser_scroll` | Fast Chrome/Brave control via AppleScript (dropdowns, toggles with on/off state, custom React/Radix widgets) |
+| `browser_tabs`, `browser_open`, `browser_switch_tab`, `browser_navigate`, `browser_read`, `browser_elements`, `browser_click`, `browser_type`, `browser_select`, `browser_scroll` | Fast control of the Chrome/Brave you can see, via Apple events (dropdowns, toggles with on/off state, custom React/Radix widgets) |
 | `browser_fill` | Fills a whole form in one call: text fields, dropdowns (native, custom or searchable) and checkboxes |
 | `browser_task` | Hands a multi-step task on the open page to the Jev agent (about 0.4 s a step) |
 | `ui_elements`, `click`, `type_text`, `press_keys`, `scroll`, `drag`, `open_app`, `open_url` | Use any app: Accessibility element list with ids, real mouse/keyboard, by element id or screenshot pixels. Performed by VisionCLI.app (needs Accessibility permission), approved in the bubble |
@@ -194,7 +195,7 @@ Slash commands: `/mcp__visioncli__see <question>`, `/mcp__visioncli__point <ques
 
 - **General:** start at login, check for updates (now or automatically), Setup Wizard, screenshot every question.
 - **Assistant:** Claude Code or Gemini (Antigravity), where answers appear (terminal or bubble only), model, effort, fast model for simple questions.
-- **Voice:** read answers aloud, speed, voice (with a sample), natural voice download, speech recognition (Parakeet, Wispr Flow, Whisper, Apple), vocabulary, microphone and speaker.
+- **Voice:** read answers aloud, speed, voice (with a sample), natural voice download, speech recognition (Parakeet, TinyASR, Wispr Flow, Whisper, Apple), vocabulary, microphone and speaker.
 - **Computer Control:** ask before each action, allow all, or off; Accessibility; AI cursor and instant commands in the browser; watch for app crashes.
 - **Meeting Notes:** on/off, summaries (colleagues, you), suggested replies, code answers, recording, past meetings, and hiding VisionCLI from screen sharing.
 - **Integrations:** connect VisionCLI's tools to Claude Code, Antigravity and Gemini CLI; API keys.

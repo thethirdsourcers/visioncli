@@ -1,0 +1,15 @@
+[package]
+name = "tinyasr-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Fetched and patched by scripts/build-tinyasr.sh.
+tinyasr = { path = "vendor/tinyasr" }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

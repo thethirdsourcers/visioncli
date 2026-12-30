@@ -1,0 +1,5 @@
+VisionCLI includes these for its TinyASR speech recognition:
+
+- tinyasr and its en-es-it-pt model (https://github.com/dkaraush/tinyasr), Apache License 2.0 (see LICENSE).
+  Modified: beam search falls back to greedy when it loses most of a sentence (overlay/helpers/tinyasr/beam-guard.patch).
+- Silero VAD (https://github.com/snakers4/silero-vad), MIT License, Copyright (c) 2020-present Silero Team.

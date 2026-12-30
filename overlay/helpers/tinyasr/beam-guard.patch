@@ -1,0 +1,18 @@
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..b2b4fca 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -2438,7 +2438,12 @@ impl Model {
+                         h.logp += cg.finalize(h.ctx);
+                     }
+                 }
+-                return Model::best(&hyps);
++                let best = Model::best(&hyps);
++                // The one-token-per-frame RNN-T beam can end on the all-blank hypothesis for a whole sentence of
++                // fast speech (seen on 8-28 s pieces of dictation). Greedy is cheap: keep it when the beam lost most.
++                let mut dec = Decoding::new(self, lang);
++                let g = self.greedy(enc, te, lang, &mut dec, 0);
++                return if best.len() * 2 < g.len() { g } else { best };
+             }
+             let mut dec = Decoding::new(self, lang);
+             self.greedy(enc, te, lang, &mut dec, 0)

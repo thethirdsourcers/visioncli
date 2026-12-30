@@ -226,12 +226,7 @@ enum Computer {
     }
 
     static func focusApp(_ name: String) -> String? {
-        let q = name.lowercased()
-        guard let app = NSWorkspace.shared.runningApplications.first(where: {
-            ($0.localizedName ?? "").lowercased() == q || ($0.bundleIdentifier ?? "").lowercased() == q
-        }) ?? NSWorkspace.shared.runningApplications.first(where: { ($0.localizedName ?? "").lowercased().contains(q) }) else {
-            return openApp(name)
-        }
+        guard let app = runningApp(named: name) else { return openApp(name) }
         app.activate()
         return nil
     }
@@ -246,7 +241,9 @@ enum Computer {
 
     static func runningApp(named name: String) -> NSRunningApplication? {
         let q = name.lowercased()
-        let apps = NSWorkspace.shared.runningApplications
+        // Apps in the Dock first: a headless Chrome (test runs, other agents) has the same name as the user's.
+        let all = NSWorkspace.shared.runningApplications
+        let apps = all.filter { $0.activationPolicy == .regular } + all.filter { $0.activationPolicy != .regular }
         return apps.first { ($0.localizedName ?? "").lowercased() == q || ($0.bundleIdentifier ?? "").lowercased() == q }
             ?? apps.first { ($0.localizedName ?? "").lowercased().contains(q) }
     }
@@ -273,8 +270,7 @@ final class UIElements {
         elements = [:]
         let app: NSRunningApplication?
         if let name, !name.isEmpty {
-            let q = name.lowercased()
-            app = NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").lowercased().contains(q) }
+            app = Computer.runningApp(named: name)
         } else {
             app = Computer.frontApp
         }

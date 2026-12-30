@@ -221,7 +221,7 @@ extension AppDelegate {
             selectVoice: { [weak self] id in Settings.speak = true; self?.selectVoice(id) },
             setSpeak: { [weak self] in self?.setSpeak($0) },
             setSpeed: { Settings.speechSpeed = $0 },
-            parakeetReady: { [weak self] in self?.parakeet?.ready ?? false },
+            parakeetReady: { [weak self] in self?.speechHelper?.kind == .parakeet && self?.speechHelper?.ready == true },
             installKokoro: { [weak self] in self?.installer.installKokoro() },
             installStatus: { [weak self] in self?.installer.status },
             useSystemVoice: { Settings.ttsEngine = "system"; Settings.speak = true },

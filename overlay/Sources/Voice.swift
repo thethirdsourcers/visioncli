@@ -66,7 +66,7 @@ enum VoiceModels {
                 // Skip our own children: a helper this launch just started may have reused an old pid.
                 guard f.count == 3, let pid = Int32(f[0]), Int32(f[1]) != me else { continue }
                 let cmd = f[2]
-                if cmd.contains("whisper-server") || cmd.contains("parakeet-server") || cmd.contains("kokoro_server") || cmd.contains("kokoro-onnx") || cmd.contains("chatterbox_server") {
+                if cmd.contains("whisper-server") || cmd.contains("parakeet-server") || cmd.contains("tinyasr-server") || cmd.contains("kokoro_server") || cmd.contains("kokoro-onnx") || cmd.contains("chatterbox_server") {
                     kill(pid, SIGKILL)
                     log("killed stray helper \(pid)")
                 }
@@ -191,11 +191,30 @@ final class WhisperEngine {
     }
 }
 
-// MARK: - Parakeet
+// MARK: - Parakeet and TinyASR
 
-/// NVIDIA Parakeet TDT on the Neural Engine (overlay/helpers/parakeet, built on FluidAudio). Faster than Whisper and
-/// takes a word list (class names, frameworks, CLI tools) that it actually spells right. One JSON request per line.
-final class ParakeetEngine {
+/// A speech-to-text helper that ships inside the app (arm64 only) and takes a word list (class names, frameworks,
+/// CLI tools) to spell right. One JSON request per line.
+final class SpeechHelper {
+    enum Kind: String {
+        /// NVIDIA Parakeet TDT on the Neural Engine (overlay/helpers/parakeet, built on FluidAudio).
+        case parakeet
+        /// tinyasr on the CPU (overlay/helpers/tinyasr): much smaller and faster, weaker with names.
+        case tinyasr
+
+        var title: String { self == .parakeet ? "Parakeet" : "TinyASR" }
+
+        /// A dev build can also sit in Application Support.
+        var binary: String? {
+            [Bundle.main.bundlePath + "/Contents/MacOS/\(rawValue)-server", supportDir.appendingPathComponent("bin/\(rawValue)-server").path]
+                .first { FileManager.default.isExecutableFile(atPath: $0) }
+        }
+
+        /// TinyASR's models are in the app; Parakeet downloads its own.
+        var arguments: [String] { self == .parakeet ? [] : [Bundle.main.bundlePath + "/Contents/Resources/tinyasr"] }
+    }
+
+    let kind: Kind
     private var proc: Process?
     private var stdin: FileHandle?
     private var buffer = Data()
@@ -203,18 +222,15 @@ final class ParakeetEngine {
     private var nextId = 0
     private(set) var ready = false
 
-    /// The helper ships inside the app (arm64 only); a dev build can also sit in Application Support.
-    static var binary: String? {
-        [Bundle.main.bundlePath + "/Contents/MacOS/parakeet-server", supportDir.appendingPathComponent("bin/parakeet-server").path]
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
+    init(_ kind: Kind) { self.kind = kind }
 
     func start(attempt: Int = 0) {
-        guard proc?.isRunning != true, let bin = Self.binary else { return }
+        guard proc?.isRunning != true, let bin = kind.binary else { return }
         ready = false
         buffer = Data()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: bin)
+        p.arguments = kind.arguments
         let input = Pipe(), output = Pipe()
         p.standardInput = input
         p.standardOutput = output
@@ -230,15 +246,15 @@ final class ParakeetEngine {
                 self.ready = false
                 self.callbacks.values.forEach { $0(nil) }
                 self.callbacks = [:]
-                log("parakeet exited (\(proc.terminationStatus))")
+                log("\(self.kind.rawValue) exited (\(proc.terminationStatus))")
                 if attempt < 2 { self.start(attempt: attempt + 1) }
             }
         }
-        do { try p.run() } catch { log("parakeet failed to start: \(error)"); return }
+        do { try p.run() } catch { log("\(kind.rawValue) failed to start: \(error)"); return }
         proc = p
         stdin = input.fileHandleForWriting
         VoiceModels.remember(p.processIdentifier)
-        log("parakeet starting (first run downloads ~600 MB of models)")
+        log("\(kind.rawValue) starting\(kind == .parakeet ? " (first run downloads ~600 MB of models)" : "")")
     }
 
     func stop() {
@@ -258,11 +274,11 @@ final class ParakeetEngine {
             // CoreML prints warnings to stdout without a newline, so they can prefix a reply: start at the JSON.
             if let brace = line.firstIndex(of: 0x7B) { line = line[brace...] }
             guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-            if obj["ready"] as? Bool == true { ready = true; log("parakeet ready"); continue }
-            if let err = obj["error"] as? String, obj["id"] == nil { log("parakeet: \(err)"); continue }
+            if obj["ready"] as? Bool == true { ready = true; log("\(kind.rawValue) ready"); continue }
+            if let err = obj["error"] as? String, obj["id"] == nil { log("\(kind.rawValue): \(err)"); continue }
             guard let id = obj["id"] as? Int, let done = callbacks.removeValue(forKey: id) else { continue }
             let boosted = (obj["boosted"] as? [String]) ?? []
-            log("parakeet: \(obj["ms"] ?? "?")ms\(boosted.isEmpty ? "" : " vocabulary: " + boosted.joined(separator: "; "))\(obj["error"].map { " error \($0)" } ?? "")")
+            log("\(kind.rawValue): \(obj["ms"] ?? "?")ms\(boosted.isEmpty ? "" : " vocabulary: " + boosted.joined(separator: "; "))\(obj["error"].map { " error \($0)" } ?? "")")
             done(obj["text"] as? String)
         }
     }
@@ -278,7 +294,7 @@ final class ParakeetEngine {
         line.append(0x0A)
         do { try stdin.write(contentsOf: line) } catch { callbacks[id] = nil; done(nil); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
-            if let cb = self?.callbacks.removeValue(forKey: id) { log("parakeet: timed out"); cb(nil) }
+            if let self, let cb = self.callbacks.removeValue(forKey: id) { log("\(self.kind.rawValue): timed out"); cb(nil) }
         }
     }
 }

@@ -14,6 +14,7 @@ final class ClaudeBackup: ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var status = ""
     @Published private(set) var fraction: Double?   // progress of the backup or restore running now
+    @Published private(set) var space = ""          // how much room the backups take
 
     private let queue = DispatchQueue(label: "dev.visioncli.claude-backup", qos: .utility)
     private var timer: Timer?
@@ -22,7 +23,7 @@ final class ClaudeBackup: ObservableObject {
     /// The folder picked for backups (the restic repository is a folder inside it); nil = backups off.
     var folder: String? {
         get { UserDefaults.standard.string(forKey: "claudeBackupFolder") }
-        set { UserDefaults.standard.set(newValue, forKey: "claudeBackupFolder"); objectWillChange.send() }
+        set { UserDefaults.standard.set(newValue, forKey: "claudeBackupFolder"); objectWillChange.send(); measureSpace() }
     }
 
     private var lastBackup: Date? {
@@ -48,6 +49,33 @@ final class ClaudeBackup: ObservableObject {
         guard folder != nil, !running else { return }
         if let last = lastBackup, Date().timeIntervalSince(last) < 23 * 3600 { return }
         backUp()
+    }
+
+    // MARK: Space used
+
+    /// Adds up the backup folder. A cloud folder can keep files online only, so the room taken on this Mac is counted apart.
+    func measureSpace() {
+        guard let repo else { space = ""; return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let text = Self.spaceText(repo)
+            DispatchQueue.main.async { if self?.repo == repo { self?.space = text } }
+        }
+    }
+
+    static func spaceText(_ repo: URL) -> String {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .totalFileAllocatedSizeKey]
+        var total: Int64 = 0, local: Int64 = 0, snapshots = 0
+        let e = FileManager.default.enumerator(at: repo, includingPropertiesForKeys: Array(keys))
+        while let f = e?.nextObject() as? URL {
+            guard let v = try? f.resourceValues(forKeys: keys), v.isRegularFile == true else { continue }
+            total += Int64(v.fileSize ?? 0)
+            local += Int64(v.totalFileAllocatedSize ?? 0)
+            if f.deletingLastPathComponent().lastPathComponent == "snapshots" { snapshots += 1 }
+        }
+        guard total > 0 else { return "" }
+        let size = { (n: Int64) in ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
+        let text = "Space used: \(size(total)) for \(snapshots) snapshot\(snapshots == 1 ? "" : "s")"
+        return local < total / 10 * 9 ? text + ", \(size(local)) of it on this Mac (the rest is online only)" : text
     }
 
     // MARK: Password (Keychain)
@@ -215,13 +243,24 @@ final class ClaudeBackup: ObservableObject {
     }
 
     func backUp() {
-        guard let repo, let password = Self.password, !running else { return }
+        guard let repo, !running else { return }
         running = true
         status = "Backing up…"
         queue.async { [weak self] in
+            // Read here: the Keychain can take a second or more to answer, which froze the app from the main thread.
+            guard let password = Self.password else {
+                DispatchQueue.main.async {
+                    self?.running = false
+                    self?.status = "Last backup failed: couldn't read the backup password from the Keychain."
+                    log("claude backup failed: no password from the Keychain")
+                }
+                return
+            }
             var paths = [home.appendingPathComponent(".claude").path]
             let json = home.appendingPathComponent(".claude.json").path
             if FileManager.default.fileExists(atPath: json) { paths.append(json) }
+            // Quitting during a cleanup leaves a lock that fails every later backup. This removes only dead ones.
+            _ = Self.run(repo, ["unlock"], password: password)
             let r = Self.runWithProgress(repo, ["backup", "--json", "--tag", "visioncli", "--exclude", home.appendingPathComponent(".claude/.credentials.json").path] + paths, password: password) { [weak self] pct, done, total in
                 guard let self, self.running else { return }
                 self.fraction = pct
@@ -245,6 +284,7 @@ final class ClaudeBackup: ObservableObject {
                 guard let self else { return }
                 self.running = false
                 self.fraction = nil
+                self.measureSpace()
                 if ok {
                     self.lastBackup = Date()
                     log("claude backup: done\(added.isEmpty ? "" : ", \(added) added")")
@@ -374,6 +414,9 @@ struct ClaudeBackupCard: View {
                         if !b.status.isEmpty {
                             Text(b.status).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
+                        if !b.space.isEmpty {
+                            Text(b.space).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                         if let f = b.fraction { ProgressView(value: f).frame(maxWidth: 260).padding(.top, 2) }
                     }
                     Spacer(minLength: 0)
@@ -397,6 +440,7 @@ struct ClaudeBackupCard: View {
             .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.035)))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.09), lineWidth: 1))
         }
+        .onAppear { b.measureSpace() }
     }
 
     @ViewBuilder private var mainButtons: some View {

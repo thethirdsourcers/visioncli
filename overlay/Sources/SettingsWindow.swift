@@ -26,7 +26,7 @@ final class SettingsWindow {
         var selectVoice: (String?) -> Void          // nil = the macOS voice; plays a sample
         var installKokoro: () -> Void
         var installWhisper: () -> Void
-        var chooseSpeech: (String) -> Void          // "parakeet" | "external" | "apple" | "whisper:<model>"
+        var chooseSpeech: (String) -> Void          // "parakeet" | "tinyasr" | "external" | "apple" | "whisper:<model>"
         var editVocabulary: () -> Void
         var setAudioDevice: (Bool, String?) -> Void // (input, uid); nil uid = system default
         var testSpeaker: () -> Void
@@ -147,6 +147,7 @@ struct SettingsSnapshot: Equatable {
     var installStatus: String?          // the model installer's progress ("Downloading Kokoro voices… 42%")
     var speechEngine = "apple"          // as in Hooks.chooseSpeech
     var hasParakeet = false
+    var hasTinyASR = false
     var parakeetReady = false
     var parakeetDownloaded = false
     var flowInstalled = false
@@ -555,11 +556,16 @@ private struct VoicePage: View {
         }
         Card("Speech recognition") {
             if s.hasParakeet {
-                RadioRow("Parakeet", "Local and fastest. Knows your project's names." + (s.parakeetDownloaded ? "" : " Downloads about 540 MB on first use."),
+                RadioRow("Parakeet", "Local and accurate. Knows your project's names." + (s.parakeetDownloaded ? "" : " Downloads about 540 MB on first use."),
                          selected: s.speechEngine == "parakeet") { choose("parakeet") }
                 if s.speechEngine == "parakeet" && !s.parakeetReady {
                     parakeetProgress.padding(.leading, 26).padding(.bottom, 6)
                 }
+                Divider()
+            }
+            if s.hasTinyASR {
+                RadioRow("TinyASR", "Local, fastest and lightest. No download. Less accurate with code words and names than Parakeet.",
+                         selected: s.speechEngine == "tinyasr") { choose("tinyasr") }
                 Divider()
             }
             RadioRow("Wispr Flow" + (s.flowInstalled ? "" : " (not installed)"),

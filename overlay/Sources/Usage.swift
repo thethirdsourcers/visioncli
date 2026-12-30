@@ -136,22 +136,22 @@ final class UsageTracker {
         defer { try? h.close() }
         do { try h.seek(toOffset: scan.offset) } catch { return }
         var carry = Data()
-        while true {
-            let chunk: Data
-            do { chunk = try h.read(upToCount: 4 << 20) ?? Data() } catch { break }
-            if chunk.isEmpty { break }
+        // A pool per chunk: without it everything read stays in memory until the whole scan ends (gigabytes).
+        while autoreleasepool(invoking: {
+            guard let chunk = try? h.read(upToCount: 4 << 20), !chunk.isEmpty else { return false }
             carry.append(chunk)
-            guard let lastNewline = carry.lastIndex(of: 0x0A) else { continue }
+            guard let lastNewline = carry.lastIndex(of: 0x0A) else { return true }
             let complete = carry[carry.startIndex...lastNewline]
             scan.offset += UInt64(complete.count)
-            parse(String(decoding: complete, as: UTF8.self), into: &scan, start: start, iso: iso)
+            parse(complete, into: &scan, start: start, iso: iso)
             carry = Data(carry[(lastNewline + 1)...]) // an unfinished last line is read again next time
-        }
+            return true
+        }) {}
     }
 
-    private static func parse(_ text: String, into scan: inout FileScan, start: Date, iso: ISO8601DateFormatter) {
-        for line in text.split(separator: "\n") where line.contains("\"usage\"") && line.contains("\"assistant\"") {
-            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+    private static func parse(_ lines: Data, into scan: inout FileScan, start: Date, iso: ISO8601DateFormatter) {
+        for line in JSONLines.matching(lines, ["\"usage\"", "\"assistant\""]) {
+            guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                   let ts = (obj["timestamp"] as? String).flatMap(iso.date(from:)), ts >= start,
                   let msg = obj["message"] as? [String: Any], let usage = msg["usage"] as? [String: Any] else { continue }
             let id = (msg["id"] as? String) ?? (obj["uuid"] as? String) ?? UUID().uuidString

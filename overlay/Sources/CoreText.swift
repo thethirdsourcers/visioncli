@@ -38,7 +38,7 @@ enum SpokenText {
 /// Words the local speech engines should spell right. The window title and the user's vocabulary file are passed in,
 /// so the choice itself stays testable.
 enum Vocabulary {
-    /// Parakeet's word list: the project, code-like words in the window title (PaymentController.php →
+    /// Parakeet's and TinyASR's word list: the project, code-like words in the window title (PaymentController.php →
     /// PaymentController), the user's vocabulary file and common developer names. Deduplicated, at most 80.
     static func words(project: String, windowTitle: String?, custom: String?) -> [String] {
         var words = [project]

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+
+macOS only. For Linux and Windows, download [0.12.0](https://github.com/thethirdsourcers/visioncli/releases/tag/v0.12.0).
+
+- **Browser control always uses the browser you can see.** When a hidden (headless) Chrome or Brave was running too, for example from a test or another assistant, pages could open in that one. VisionCLI now talks to the visible browser's own process, restores a minimized window, and starts your browser if only a hidden one is running.
+- **Faster browser control:** each page action takes about 20 ms instead of about 200 ms (before the time the page itself needs).
+- **TinyASR speech recognition** (Apple Silicon): a new choice in Settings → Voice. It's the fastest and lightest local engine, is included in the app with no download, and is ready in under a second. English only. Parakeet is still better at spelling class names and tools.
+- **Claude backup:** a leftover lock from an interrupted backup no longer makes every later one fail. Settings shows the space your backups use.
+- **Much lighter usage counting:** adding up today's Claude tokens takes about 5% of the CPU time it did, and no longer uses gigabytes of memory on busy days.
+- **Fewer freezes:** the daily backup reads its password in the background.
+- **Crash alerts** are only about your apps, not macOS's own processes or apps that kept running.
+- **Gemini tools:** if you've connected a Gemini MCP server to Claude Code, asking for an image, video, music or deep research by voice uses it. You still approve each request.
+
 ## 0.12.0
 
 - **Point at a part of the screen** (⌥⇧Space on macOS, Alt+Shift+Space on Linux and Windows): a box now snaps to the button, card, paragraph or section under the mouse, including inside web pages.

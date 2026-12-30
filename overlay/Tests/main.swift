@@ -361,6 +361,31 @@ func testMeeting() {
     eq(MeetingAudio.to16k([0.5], rate: 16000), [16383], "16 kHz passes through")
 }
 
+// MARK: - JSONLines and CrashReport
+
+func testJSONLines() {
+    let data = Data("{\"a\":1,\"b\":2}\n\n{\"a\":3}\n{\"b\":\"é\",\"a\":4}".utf8)
+    eq(JSONLines.matching(data, ["\"a\"", "\"b\""]).map { String(decoding: $0, as: UTF8.self) }, ["{\"a\":1,\"b\":2}", "{\"b\":\"é\",\"a\":4}"], "lines with both")
+    eq(JSONLines.matching(data.dropFirst(16), ["\"a\""]).count, 2, "a slice of a bigger buffer")
+    eq(JSONLines.matching(Data(), ["a"]).count, 0, "nothing")
+}
+
+func testCrashReport() {
+    func users(_ file: String, _ bundle: String, _ signing: String, _ path: String) -> Bool {
+        CrashReport.isUsersApp(file, Data("{\"bundleID\":\"\(bundle)\",\"is_first_party\":1}\n{\n\"codeSigningID\":\"\(signing)\",\n\"procPath\":\"\(path)\"}".utf8))
+    }
+    check(users("Kaamigo-2026-12-01-101010.ips", "com.kaamigo.app", "com.kaamigo.app", "/Volumes/VOLUME/*/Kaamigo.app/Kaamigo"), "the user's simulator app")
+    check(users("mongod-2026-12-30-105742.ips", "", "mongod", "/opt/homebrew/*/mongod"), "a Homebrew program")
+    check(users("App.crash", "", "", ""), "no ids")
+    check(CrashReport.isUsersApp("App.crash", Data("Process: App [1]\nPath: /x".utf8)), "an old text report")
+    check(CrashReport.isUsersApp("App.ips", Data()), "an empty file")
+    check(!users("intelligencetasksd-1.ips", "", "com.apple.intelligencetasksd", "/System/Library/*/intelligencetasksd"), "a macOS process")
+    check(!users("MobileCal-1.ips", "com.apple.mobilecal", "", "/Volumes/VOLUME/*/MobileCal.app/MobileCal"), "Apple's simulator app")
+    check(!users("ExcUserFault_Google Drive-2026-12-30-112814.ips", "com.google.drivefs", "com.google.drivefs", "/Applications/Google Drive.app"), "not a real crash")
+}
+
+testJSONLines()
+testCrashReport()
 testSpokenText()
 testVocabulary()
 testQuickCommands()

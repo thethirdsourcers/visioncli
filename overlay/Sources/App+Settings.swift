@@ -78,8 +78,9 @@ extension AppDelegate {
         s.kokoroInstalled = ModelInstaller.kokoroInstalled
         s.installStatus = installer?.status
         s.speechEngine = currentSpeechEngine
-        s.hasParakeet = ParakeetEngine.binary != nil
-        s.parakeetReady = parakeet?.ready ?? false
+        s.hasParakeet = SpeechHelper.Kind.parakeet.binary != nil
+        s.hasTinyASR = SpeechHelper.Kind.tinyasr.binary != nil
+        s.parakeetReady = speechHelper?.kind == .parakeet && speechHelper?.ready == true
         s.parakeetDownloaded = SetupModel.parakeetDownloaded
         s.flowInstalled = FlowDictation.isInstalled
         s.whisperModels = VoiceModels.whisperModels().map(\.0)

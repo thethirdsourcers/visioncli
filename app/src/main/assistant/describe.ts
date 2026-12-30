@@ -10,6 +10,7 @@ const base = (input: Input, k: string) => str(input, k).split("/").filter(Boolea
 /** The thinking-pill text while a tool runs. Covers Claude Code, Gemini CLI and agy tool names. */
 export function describe(tool: string, input: Input = {}): string {
   switch (tool) {
+    case "mcp__gemini__gemini_ask": return "Asking Gemini…";
     case "mcp__visioncli__look": return "Taking another look…";
     case "mcp__visioncli__list_windows": return "Checking open windows…";
     case "mcp__visioncli__device_screenshot": return "Looking at the simulator…";

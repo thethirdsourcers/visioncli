@@ -87,6 +87,16 @@ if [ "${VISIONCLI_NO_PARAKEET:-}" != "1" ] && [ "$(uname -m)" = "arm64" ]; then
   fi
 fi
 
+# TinyASR speech-to-text helper with its models (Apple Silicon, needs Rust). Optional, like Parakeet.
+if [ "${VISIONCLI_NO_TINYASR:-}" != "1" ] && [ "$(uname -m)" = "arm64" ]; then
+  if scripts/build-tinyasr.sh && [ -f overlay/helpers/tinyasr/.build/tinyasr-server ]; then
+    cp overlay/helpers/tinyasr/.build/tinyasr-server "$APP/Contents/MacOS/"
+    cp -R overlay/helpers/tinyasr/.build/models "$APP/Contents/Resources/tinyasr"
+  else
+    echo "TinyASR helper not built (continuing without it)"
+  fi
+fi
+
 # Signing: one stable identity for every build ("VisionCLI Release", see scripts/setup-signing.sh / the release
 # workflow), so macOS keeps Screen Recording / Microphone permissions across upgrades. An ad-hoc signature changes
 # with every build, which makes macOS ask again after each update. Falls back to the older local identity, then ad-hoc.

@@ -2,11 +2,12 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { type Op, send } from "./apple-events.js";
 import { CONFIG_DIR } from "./config.js";
 
 const run = promisify(execFile);
 
-// Fast browser control for Chromium browsers (Brave, Chrome) through AppleScript: no extension, no CDP.
+// Fast browser control for Chromium browsers (Brave, Chrome) through Apple events (apple-events.ts): no extension, no CDP.
 // Tab/navigation commands work out of the box; reading the page, clicking and typing use
 // "execute javascript", which needs View → Developer → "Allow JavaScript from Apple Events" in the browser.
 
@@ -51,21 +52,17 @@ export interface Element { id: string; kind: string; text: string; href?: string
 const JS_HELP =
   'turn on View → Developer → "Allow JavaScript from Apple Events" in the browser (needed to read, click and type in pages)';
 
-async function osa(script: string, timeout = 8000, jxa = false): Promise<string> {
+/** One Apple event call to the visible browser, with the two errors the user can fix explained. */
+async function ae<T = void>(browser: BrowserName | undefined, op: Op, ...args: unknown[]): Promise<T> {
   try {
-    const { stdout } = await run("/usr/bin/osascript", [...(jxa ? ["-l", "JavaScript"] : []), "-e", script], { timeout, maxBuffer: 16 * 1024 * 1024 });
-    return stdout.replace(/\n$/, "");
-  } catch (err: any) {
-    const msg = String(err?.stderr || err?.message || err);
+    return await send<T>(browser, op, ...args);
+  } catch (err) {
+    const msg = (err as Error).message;
     if (/JavaScript through AppleScript is turned off|Allow JavaScript from Apple Events/i.test(msg)) throw new Error(`Please ${JS_HELP}.`);
-    if (/Not authorized to send Apple events|-1743/.test(msg)) {
-      throw new Error("Not allowed to control the browser: enable it in System Settings → Privacy & Security → Automation.");
-    }
-    throw new Error(msg.trim().replace(/^\d+:\d+: execution error: /, ""));
+    if (/-1743/.test(msg)) throw new Error("Not allowed to control the browser: enable it in System Settings → Privacy & Security → Automation.");
+    throw err;
   }
 }
-
-const q = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 
 /**
  * One browser action at a time: element ids (data-vcli) are reset by each listing and "window 1 / active tab" can
@@ -121,12 +118,8 @@ async function firstRunning(): Promise<BrowserName | undefined> {
     }
     return SUPPORTED.find((b) => wsUrl(b));
   }
-  try {
-    const { stdout } = await run("/usr/bin/pgrep", ["-xl", SUPPORTED.join("|")]);
-    return SUPPORTED.find((b) => stdout.split("\n").some((l) => l.replace(/^\d+\s+/, "") === b));
-  } catch {
-    return undefined; // pgrep exits 1 when nothing matches
-  }
+  // Only browsers with windows on screen count: a headless one has the same name.
+  return (await ae<BrowserName | null>(undefined, "running", SUPPORTED)) ?? undefined;
 }
 
 /** The browser to act on (the front-most supported browser, else the first one running) and whether it's in front. */
@@ -150,10 +143,7 @@ export async function frontmostIsBrowser(): Promise<boolean> {
 export async function tabs(b?: BrowserName): Promise<Tab[]> {
   const browser = b ?? (await pick());
   if (!APPLESCRIPT) return daemon<Tab[]>(browser, "tabs");
-  // Three Apple events for all windows at once (per-tab property reads are what made this slow).
-  const out = await osa(`const a = Application(${JSON.stringify(browser)});
-    JSON.stringify([a.windows.activeTabIndex(), a.windows.tabs.title(), a.windows.tabs.url()])`, 8000, true);
-  return zipTabs(out);
+  return zipTabs(JSON.stringify(await ae(browser, "tabs")));
 }
 
 /** Tabs from the JXA reply `[activeTabIndex per window, titles per window, urls per window]` (front window first). */
@@ -179,11 +169,8 @@ export async function switchTo(tabId: string, b?: BrowserName) {
   const browser = b ?? (await pick());
   if (!APPLESCRIPT) return void (await daemon(browser, "switch", tabId));
   const [w, i] = tabId.replace(/^t/, "").split(".").map(Number);
-  await osa(`tell application ${q(browser)}
-    set active tab index of window ${w} to ${i}
-    set index of window ${w} to 1
-    activate
-  end tell`);
+  await ae(browser, "show", w, i);
+  await ae(browser, "activate");
 }
 
 // The tab the assistant works in: later opens navigate it instead of piling up new tabs/windows.
@@ -201,8 +188,14 @@ export const sameUrl = (a: string, b: string) => {
  * (if it's still open); otherwise make one new tab in the front window. `newTab: false` loads it in the current tab.
  */
 export async function open(url: string, newTab = true, b?: BrowserName, knownTabs?: Tab[]): Promise<string> {
-  const browser = b ?? (await pick());
   if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+  let browser = b;
+  if (!browser) {
+    try { browser = await pick(); } catch (err) {
+      if (!APPLESCRIPT) throw err;
+      return launch(url, err as Error);
+    }
+  }
   // The document showing before, so the wait below can tell the new page apart (same site included).
   const before = await pageState(browser);
   const said = await openTab(url, newTab, browser, knownTabs);
@@ -210,6 +203,17 @@ export async function open(url: string, newTab = true, b?: BrowserName, knownTab
   // already showing it is loaded.
   if (!said.startsWith("Switched")) await waitForLoad(url, browser, before?.doc);
   return said;
+}
+
+/** No browser on screen: starts the user's own (-n: `open` could hand the URL to a headless one that's running). */
+async function launch(url: string, none: Error): Promise<string> {
+  for (const b of ["Google Chrome", "Brave Browser", "Chromium"] as const) {
+    if (!(await run("/usr/bin/open", ["-na", b, "--args", url]).then(() => true, () => false))) continue;
+    for (let i = 0; i < 40 && !(await tabs(b).catch(() => [])).length; i++) await new Promise((r) => setTimeout(r, 250));
+    await waitForLoad(url, b);
+    return `Started ${b} and opened ${url}`;
+  }
+  throw none;
 }
 
 interface PageState { ready: string; href: string; doc: number }
@@ -280,39 +284,27 @@ async function openTab(url: string, newTab: boolean, browser: BrowserName, known
   }
   if (!APPLESCRIPT) return openOverDevTools(url, newTab, browser);
   if (!newTab) {
-    await osa(`tell application ${q(browser)}
-      if (count of windows) = 0 then make new window
-      set URL of active tab of window 1 to ${q(url)}
-      activate
-    end tell`);
+    await ae(browser, "window");
+    await ae(browser, "load", 0, 0, url);
+    await ae(browser, "activate");
     return `Opened ${url} in the current tab`;
   }
   let agent: { browser?: string; id?: string } = {};
   try { agent = JSON.parse(readFileSync(AGENT_TAB, "utf8")); } catch {}
   if (agent.browser === browser && agent.id) {
-    const r = await osa(`tell application ${q(browser)}
-      repeat with w in windows
-        set ids to id of tabs of w -- one Apple event per window, not per tab
-        repeat with i from 1 to (count of ids)
-          if (item i of ids as text) is ${q(agent.id)} then
-            set URL of tab i of w to ${q(url)}
-            set active tab index of w to i
-            set index of w to 1
-            activate
-            return "reused"
-          end if
-        end repeat
-      end repeat
-      return "gone"
-    end tell`).catch(() => "gone");
-    if (r === "reused") return `Opened ${url} (in the assistant's tab)`;
+    const ids = await ae<string[][]>(browser, "ids").catch(() => [] as string[][]);
+    const w = ids.findIndex((t) => t.includes(agent.id!));
+    if (w >= 0) {
+      const i = ids[w].indexOf(agent.id);
+      await ae(browser, "load", w + 1, i + 1, url);
+      await ae(browser, "show", w + 1, i + 1);
+      await ae(browser, "activate");
+      return `Opened ${url} (in the assistant's tab)`;
+    }
   }
-  const id = await osa(`tell application ${q(browser)}
-    if (count of windows) = 0 then make new window
-    tell window 1 to set t to make new tab with properties {URL:${q(url)}}
-    activate
-    return id of t as text
-  end tell`);
+  await ae(browser, "window");
+  const id = await ae<string>(browser, "create", url);
+  await ae(browser, "activate");
   try {
     mkdirSync(dirname(AGENT_TAB), { recursive: true });
     writeFileSync(AGENT_TAB, JSON.stringify({ browser, id }));
@@ -343,16 +335,8 @@ async function openOverDevTools(url: string, newTab: boolean, browser: BrowserNa
 export async function navigate(action: "back" | "forward" | "reload" | "close" | "new", b?: BrowserName) {
   const browser = b ?? (await pick());
   if (!APPLESCRIPT) return void (await daemon(browser, "navigate", action));
-  const cmd = {
-    back: "go back active tab of window 1",
-    forward: "go forward active tab of window 1",
-    reload: "reload active tab of window 1",
-    close: "close active tab of window 1",
-    new: "tell window 1 to make new tab",
-  }[action];
-  await osa(`tell application ${q(browser)}
-    ${cmd}
-  end tell`);
+  if (action === "new") return void (await ae(browser, "create"));
+  await ae(browser, "act", { back: "CrSuBack", forward: "CrSuFwd ", reload: "CrSuRlod", close: "coreclos" }[action]);
 }
 
 /** Run JavaScript in the active tab and return its (string) result. */
@@ -363,7 +347,7 @@ export async function js(code: string, b?: BrowserName): Promise<string> {
   }
   const browser = b ?? (await pick());
   if (!APPLESCRIPT) return daemon<string>(browser, "js", code);
-  return osa(`tell application ${q(browser)} to execute active tab of window 1 javascript ${q(code)}`, 10000);
+  return String((await ae<unknown>(browser, "js", code)) ?? "");
 }
 
 /**

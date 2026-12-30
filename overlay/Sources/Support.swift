@@ -233,7 +233,7 @@ enum Settings {
         set { d.set(newValue, forKey: "model") }
     }
 
-    /// "whisper" (local whisper.cpp, default when installed) or "apple".
+    /// "whisper" (local whisper.cpp, default when installed), "parakeet", "tinyasr", "external" (Wispr Flow) or "apple".
     static var sttEngine: String {
         get { d.string(forKey: "stt") ?? "whisper" }
         set { d.set(newValue, forKey: "stt") }

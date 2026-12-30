@@ -3,7 +3,7 @@ import AppKit
 // Speech in and out: the local transcription engines, vocabulary hints, voices, audio devices.
 
 extension AppDelegate {
-    /// Terms Parakeet should spell exactly (see Vocabulary.words).
+    /// Terms Parakeet and TinyASR should spell exactly (see Vocabulary.words).
     func vocabularyWords() -> [String] {
         Vocabulary.words(project: HomeProject.label(currentProject), windowTitle: Screen.windowUnderPointer()?.title,
                          custom: try? String(contentsOf: Settings.vocabularyFile, encoding: .utf8))
@@ -36,13 +36,14 @@ extension AppDelegate {
     func restartWhisper() {
         whisper?.stop()
         whisper = nil
-        parakeet?.stop()
-        parakeet = nil
-        if Settings.sttEngine == "parakeet" {
-            if ParakeetEngine.binary != nil { parakeet = ParakeetEngine(); parakeet?.start(); return }
-            log("parakeet helper missing; using Whisper")
+        speechHelper?.stop()
+        speechHelper = nil
+        let kind = SpeechHelper.Kind(rawValue: Settings.sttEngine)
+        if let kind {
+            if kind.binary != nil { speechHelper = SpeechHelper(kind); speechHelper?.start(); return }
+            log("\(kind.rawValue) helper missing; using Whisper")
         }
-        guard Settings.sttEngine == "whisper" || Settings.sttEngine == "parakeet" else { return }
+        guard Settings.sttEngine == "whisper" || kind != nil else { return }
         whisper = WhisperEngine(cfg: cfg, model: Settings.whisperModel)
         if whisper == nil { log("whisper unavailable: install whisper-cpp and a ggml model; using Apple speech recognition") }
         whisper?.start()
@@ -73,7 +74,7 @@ extension AppDelegate {
         if on && Settings.ttsEngine == "kokoro" { kokoro.start() }
     }
 
-    /// "parakeet" | "external" (Wispr Flow) | "apple" | "whisper:<model>". Restarting stops whichever engine ran before.
+    /// "parakeet" | "tinyasr" | "external" (Wispr Flow) | "apple" | "whisper:<model>". Restarting stops whichever engine ran before.
     func chooseSpeechEngine(_ engine: String) {
         if engine.hasPrefix("whisper:") { Settings.sttEngine = "whisper"; Settings.whisperModel = String(engine.dropFirst(8)) }
         else { Settings.sttEngine = engine }
@@ -82,7 +83,7 @@ extension AppDelegate {
 
     /// The engine actually in use, in chooseSpeechEngine's terms (Whisper falls back to Apple when it can't start).
     var currentSpeechEngine: String {
-        if parakeet != nil { return "parakeet" }
+        if let speechHelper { return speechHelper.kind.rawValue }
         if Settings.sttEngine == "external" { return "external" }
         if Settings.sttEngine != "apple", let whisper { return "whisper:\(whisper.modelName)" }
         return "apple"

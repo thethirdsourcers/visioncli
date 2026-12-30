@@ -73,6 +73,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.13.0" date="2026-12-30">
+      <description><p>macOS only: browser control always uses the visible browser and is faster, and TinyASR speech recognition.</p></description>
+    </release>
+    <release version="0.12.0" date="2026-11-20">
+      <description><p>Point at a part of the screen, Claude backup, an error watcher for the terminal, customizable shortcuts, and plan usage that refreshes by itself.</p></description>
+    </release>
     <release version="0.11.1" date="2026-10-16">
       <description><p>Recent projects in the Project menu and a Project picker in Settings; the Kokoro voices only show when Kokoro can run.</p></description>
     </release>

@@ -59,8 +59,11 @@ jobs:
         env:
           VISIONCLI_SIGN_IDENTITY: VisionCLI Release
         run: sh scripts/package-release.sh
-      - name: Check the signature
-        run: codesign -dr - overlay/build/VisionCLI.app 2>&1 | tail -1
+      - name: Check the signature and that the speech helpers are in (build-overlay.sh only warns when one doesn't build)
+        run: |
+          codesign -dr - overlay/build/VisionCLI.app 2>&1 | tail -1
+          ls overlay/build/VisionCLI.app/Contents/MacOS/parakeet-server overlay/build/VisionCLI.app/Contents/MacOS/tinyasr-server \
+            overlay/build/VisionCLI.app/Contents/Resources/tinyasr/en-es-it-pt.tzf
       - uses: actions/upload-artifact@v4
         with:
           name: macos

@@ -9,7 +9,7 @@ import SwiftUI
 final class SetupWizard {
     /// What the wizard needs from the app (engines, installers) without knowing the AppDelegate.
     struct Hooks {
-        var chooseSpeech: (String) -> Void          // "parakeet" | "external" | "apple" | "whisper:<model>"
+        var chooseSpeech: (String) -> Void          // "parakeet" | "tinyasr" | "external" | "apple" | "whisper:<model>"
         var whisperModels: () -> [String]           // installed Whisper models ("small.en", …)
         var whisperReady: () -> Bool
         var installWhisper: () -> Void
@@ -164,7 +164,7 @@ final class SetupModel: ObservableObject {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.googlecode.iterm2") != nil ? "com.googlecode.iterm2" : "com.apple.Terminal"
     }
     static var terminalName: String { terminalBundle == "com.googlecode.iterm2" ? "iTerm" : "Terminal" }
-    static var hasParakeet: Bool { ParakeetEngine.binary != nil }
+    static var hasParakeet: Bool { SpeechHelper.Kind.parakeet.binary != nil }
     static var parakeetDownloaded: Bool {
         FileManager.default.fileExists(atPath: parakeetModelsDir.appendingPathComponent("parakeet-tdt-0.6b-v2").path)
     }
@@ -475,6 +475,9 @@ private struct SetupView: View {
                 if SetupModel.hasParakeet {
                     choice("parakeet", "Parakeet (recommended)", "Most accurate, runs on your Mac, knows your project's names. "
                            + (SetupModel.parakeetDownloaded ? "Already on your Mac." : "Downloads about 540 MB once."))
+                }
+                if SpeechHelper.Kind.tinyasr.binary != nil {
+                    choice("tinyasr", "TinyASR", "Fastest and lightest, runs on your Mac. No download. Less accurate with code words and names than Parakeet.")
                 }
                 if FlowDictation.isInstalled {
                     choice("external", "Wispr Flow", "Uses your Wispr Flow account. Flow must be running with fn as its push-to-talk key.")

@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Bubble
     var listener: Listener!
     let speaker = Speaker()
     var whisper: WhisperEngine?
-    var parakeet: ParakeetEngine?
+    var speechHelper: SpeechHelper?     // Parakeet or TinyASR
     let flow = FlowDictation()
     let errorWatcher = ErrorWatcher()
     var offeredError: TerminalError?
@@ -37,11 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Bubble
     let meeting = MeetingNotes()
     lazy var meetingPanel = MeetingPanel(notes: meeting)
     let meetingLauncher = MeetingLauncher()
-    var meetingParakeet: ParakeetEngine? // started for Meeting Notes when no voice engine runs
+    var meetingHelper: SpeechHelper?     // started for Meeting Notes when no voice engine runs
     var meetingWhisper: WhisperEngine?
     var meetingSTT = ""
     var menuOpen = false                 // the menu-bar menu is showing: nothing may resize the item or its menu
-    var titleWaiting = false             // a title update that came in while it was open                  // the engine transcribing the meeting: parakeet | whisper | apple
+    var titleWaiting = false             // a title update that came in while it was open                  // the engine transcribing the meeting: parakeet | tinyasr | whisper | apple
     var meetingConsented = false         // asked once per launch; Meeting Notes itself is never remembered
     let mascot = Mascot()
     let setupWizard = SetupWizard()
@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Bubble
         CrashReporter.markCleanExit()
         sessions.values.forEach { $0.stop() }
         whisper?.stop()
-        parakeet?.stop()
+        speechHelper?.stop()
         kokoro.stop()
         log("quit")
         NSApp.terminate(nil)

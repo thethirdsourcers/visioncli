@@ -214,9 +214,9 @@ extension AppDelegate {
         set(.thinking)
         let heard = state.question
         let press = pressedAt
-        // Local Parakeet/Whisper (better with names and jargon) starts on the WAV as soon as the mic is closed, while
+        // Local Parakeet/TinyASR/Whisper (better with names and jargon) starts on the WAV as soon as the mic is closed, while
         // Apple's recognizer finishes in parallel; Apple's text is only the fallback when the local engine has nothing.
-        let useLocal = (parakeet?.ready ?? false) || (whisper?.ready ?? false)
+        let useLocal = (speechHelper?.ready ?? false) || (whisper?.ready ?? false)
         var localPending = useLocal       // a local transcription may still come
         var local: (engine: String, text: String?)?
         var apple: String?                // Apple's final, once it's in
@@ -238,10 +238,10 @@ extension AppDelegate {
         listener.stop(onRecording: { [weak self] wav in
             guard let self, useLocal else { return }
             guard let wav, self.state.phase == .thinking, self.pressedAt == press else { localPending = false; decide(); return }
-            if let parakeet = self.parakeet, parakeet.ready {
+            if let helper = self.speechHelper, helper.ready {
                 self.state.status = "Transcribing…"
-                parakeet.transcribe(wav, vocabulary: self.vocabularyWords()) { text in
-                    local = ("parakeet", text)
+                helper.transcribe(wav, vocabulary: self.vocabularyWords()) { text in
+                    local = (helper.kind.rawValue, text)
                     localPending = false
                     decide()
                 }
