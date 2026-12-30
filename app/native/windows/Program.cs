@@ -154,6 +154,7 @@ namespace VcliWin
 
                 // ── UI Automation ──
                 case "elements": return Uia.Run(() => Uia.Elements(a.Str("app"), a.Int("excludePid")));
+                case "frame": return Uia.Run(() => Uia.Frame(a.Int("id")));
                 case "press": return Uia.Run(() => Uia.Press(a.Int("id")));
                 case "setValue": return Uia.Run(() => Uia.SetValue(a.Int("id"), a.Str("text", "")));
                 case "isSecure": return Uia.Run(() => Uia.IsSecure(a));

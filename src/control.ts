@@ -51,9 +51,13 @@ export interface ControlRequests {
   open_app: { name: string };
   focus_app: { name: string };
   open_url: { url: string };
+  steps: { steps: ControlStep[] };
 }
 export type ControlAction = keyof ControlRequests;
 export type ControlRequest<A extends ControlAction = ControlAction> = { [K in A]: { action: K } & ControlRequests[K] }[A];
+
+/** One action of a `steps` list: anything the user would approve on its own card. */
+export type ControlStep = ControlRequest<"click" | "type" | "key" | "scroll" | "drag" | "focus_app" | "open_url">;
 
 /** An on-screen window as the app reports it (front-most first). */
 export interface AppWindow { id: number; app: string; title: string; pid?: number; bounds: Rect }
@@ -61,9 +65,11 @@ export interface AppWindow { id: number; app: string; title: string; pid?: numbe
 export interface UIElement { id: number; role: string; label: string; x: number; y: number; w: number; h: number }
 /** What the app replies to an action it performed (after approval). */
 export interface ActionDone { ok: true; done: string; frontApp: string }
+/** The steps performed, the one that failed (with why) and the ones after it, which didn't run. */
+export interface StepsDone { ok: true; done: string[]; failed?: string; notRun: string[]; frontApp: string }
 
 export interface ControlResponses {
-  status: { trusted: boolean; mode: string; frontApp: string; stopped: boolean };
+  status: { trusted: boolean; mode: string; frontApp: string; stopped: boolean; steps?: boolean };
   displays: { displays: Rect[]; pointer?: Point; windows?: AppWindow[] };
   announce: { ok: true };
   capture: { data?: string; width?: number; height?: number };
@@ -76,6 +82,7 @@ export interface ControlResponses {
   open_app: ActionDone;
   focus_app: ActionDone;
   open_url: ActionDone;
+  steps: StepsDone;
 }
 
 // Answered instantly by the app (no approval), so a short timeout; anything else may wait for the user to approve.
@@ -95,6 +102,7 @@ const TIMEOUTS: Record<ControlAction, number> = {
   open_app: APPROVAL_TIMEOUT,
   focus_app: APPROVAL_TIMEOUT,
   open_url: APPROVAL_TIMEOUT,
+  steps: APPROVAL_TIMEOUT + 2 * 60_000, // the approval, then the steps themselves
 };
 
 /** Every action the app understands (kept equal to Swift's ControlAction by a test). */

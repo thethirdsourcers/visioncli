@@ -18,7 +18,7 @@ export function describe(tool: string, input: Input = {}): string {
     case "mcp__visioncli__db_query": return "Querying the database…";
     case "mcp__visioncli__ui_elements": return "Reading the app's controls…";
     case "mcp__visioncli__click": case "mcp__visioncli__type_text": case "mcp__visioncli__press_keys": case "mcp__visioncli__scroll":
-    case "mcp__visioncli__drag": case "mcp__visioncli__open_app": case "mcp__visioncli__open_url": return "Using your computer…";
+    case "mcp__visioncli__drag": case "mcp__visioncli__open_app": case "mcp__visioncli__open_url": case "mcp__visioncli__do_steps": return "Using your computer…";
     case "Read": return `Reading ${base(input, "file_path")}…`;
     case "Grep": return `Searching for “${[...str(input, "pattern")].slice(0, 40).join("")}”…`;
     case "Glob": return "Finding files…";

@@ -171,6 +171,20 @@ namespace VcliWin
             catch (AggregateException) { return false; }
         }
 
+        /// <summary>Where an element from the last listing is now; null when it's gone or off screen.</summary>
+        public static Dictionary<string, object> Frame(int id)
+        {
+            if (!ids.TryGetValue(id, out var e)) return null;
+            try
+            {
+                var c = e.Current;
+                var r = c.BoundingRectangle;
+                if (c.IsOffscreen || r.IsEmpty || r.Width <= 1 || r.Height <= 1) return null;
+                return Json.O("x", (int)Math.Round(r.X), "y", (int)Math.Round(r.Y), "w", (int)Math.Round(r.Width), "h", (int)Math.Round(r.Height));
+            }
+            catch { return null; } // ElementNotAvailable: its window or page changed
+        }
+
         public static bool Press(int id)
         {
             if (!ids.TryGetValue(id, out var e)) return false;

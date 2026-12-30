@@ -370,6 +370,24 @@ func testJSONLines() {
     eq(JSONLines.matching(Data(), ["a"]).count, 0, "nothing")
 }
 
+func testControlText() {
+    eq(ControlText.describe("click", ["count": 2], on: "(1, 2)", app: "Notes"), "double-click (1, 2) in Notes", "double-click")
+    eq(ControlText.describe("type", ["text": String(repeating: "x", count: 70)], on: "", app: "Notes"), "type \"\(String(repeating: "x", count: 60))…\" in Notes", "long text is shortened")
+    func lines(_ steps: [[String: Any]]) -> String {
+        switch ControlText.stepLines(steps, label: { $0 == 1 ? "\"Save\" button" : nil }) {
+        case .success(let l): return l.joined(separator: "|")
+        case .failure(let e): return "ERROR " + e.message
+        }
+    }
+    let key: [String: Any] = ["action": "key", "keys": "tab"]
+    eq(lines([["action": "type", "element": 1, "text": "Bob\nSmith"], key, ["action": "click", "element": 1], ["action": "key", "keys": "cmd+s", "app": "Notes"]]),
+       "1. Type \"Bob⏎Smith\" into \"Save\" button|2. Press tab|3. Click \"Save\" button|4. Press cmd+s in Notes", "every step in words")
+    for bad in [[], Array(repeating: key, count: 11), [key, ["action": "steps"]], [["action": "capture"]], [[:]], [["action": "click", "element": 9]],
+                [["action": "type", "text": String(repeating: "x", count: 120)]]] as [[[String: Any]]] {
+        check(lines(bad).hasPrefix("ERROR "), "refused: \(bad.count) steps, \(lines(bad))")
+    }
+}
+
 func testCrashReport() {
     func users(_ file: String, _ bundle: String, _ signing: String, _ path: String) -> Bool {
         CrashReport.isUsersApp(file, Data("{\"bundleID\":\"\(bundle)\",\"is_first_party\":1}\n{\n\"codeSigningID\":\"\(signing)\",\n\"procPath\":\"\(path)\"}".utf8))
@@ -392,6 +410,7 @@ testQuickCommands()
 testSlashCommand()
 testProjectSelector()
 testLineSplitter()
+testControlText()
 testMarkup()
 testDiagramText()
 testMenuLabels()

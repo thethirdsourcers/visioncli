@@ -39,6 +39,6 @@ The cause of "the browser isn't visible": AppleScript finds an app by name. With
 
 None of these would be a faster engine for the user's own browser: ours now answers in 17 ms, in the browser they're signed in to, without a permission prompt. In this order:
 
-1. **Several actions in one call** (`steps: [click, type, press…]`) for apps and pages: removes most model turns. Biggest gain. One approval has to list every step.
+1. **Several actions in one call:** done for apps, as `do_steps` (0.14.0). It removes most model turns, the biggest gain. One card lists every step in full. Each step is still checked when it runs, and the list stops at the first problem: Esc, a password field, a sensitive app, or a control that's gone. For web pages, `browser_task` and `browser_fill` cover this.
 2. **Wait for the change, not the clock:** replace the fixed 0.35 s and 0.2 s with a check that the window has stopped changing.
 3. **Act in the background** through public Accessibility calls where the app supports it, so the pointer and the front window stay with the user. No private macOS calls.

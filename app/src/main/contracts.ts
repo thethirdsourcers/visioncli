@@ -186,12 +186,15 @@ export interface InputInjector {
   drag(from: Point, to: Point): Promise<void>;
 }
 
+/** x, y: the top-left corner (the control server turns them into centers). */
 export interface UIElement { id: number; role: string; label: string; x: number; y: number; w: number; h: number }
 
 export interface Accessibility {
   available(): Promise<boolean>;
   /** The front (or named) app's actionable elements, ids valid until the next call. */
   elements(app?: string): Promise<{ app: string; elements: UIElement[] }>;
+  /** Where an element from the last elements() is now; null when it's gone or not showing. */
+  frame(id: number): Promise<Rect | null>;
   press(id: number): Promise<boolean>;                    // AT-SPI action "click"/"press"/"activate"
   setValue(id: number, text: string): Promise<boolean>;   // EditableText
   isSecure(target: { id?: number; at?: Point; focused?: boolean }): Promise<boolean>;

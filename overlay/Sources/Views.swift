@@ -323,7 +323,8 @@ struct ApprovalCard: View {
                         Text((line.1 == .added ? "+ " : line.1 == .removed ? "- " : "  ") + line.0)
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(line.1 == .added ? Color.green : line.1 == .removed ? Color.red.opacity(0.9) : Color.white.opacity(0.8))
-                            .lineLimit(1)
+                            .lineLimit(req.customDetail == nil ? 1 : 3) // a step of a list is shown whole
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

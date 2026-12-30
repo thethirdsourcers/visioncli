@@ -57,6 +57,7 @@ export interface Methods {
   /** Actionable/editable elements of the foreground (or named) app's window; ids valid until the next call.
    *  Limits like macOS: depth 30, 350 items, 5000 nodes, 4 s. */
   elements: { params: { app?: string; excludePid?: number }; result: { app: string; elements: UiaElement[] } };
+  frame: { params: { id: number }; result: { x: number; y: number; w: number; h: number } | null }; // where it is now
   press: { params: { id: number }; result: boolean };                 // Invoke / Toggle / SelectionItem / ExpandCollapse
   setValue: { params: { id: number; text: string }; result: boolean }; // ValuePattern
   isSecure: { params: { id?: number; x?: number; y?: number; focused?: boolean }; result: boolean }; // IsPassword

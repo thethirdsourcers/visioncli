@@ -31,9 +31,39 @@ function act<A extends { look_after?: boolean }>(fn: (args: A) => Promise<string
   };
 }
 
+// One tool call → the request the app gets (used by the tools below and by each step of do_steps).
+type Coords = { image?: number; screen?: boolean };
+const need = <T>(v: T | undefined, name: string): T => { if (v === undefined) throw new Error(`Missing ${name}.`); return v; };
+const requests = {
+  click({ element, x, y, button, count, ...c }: { element?: number; x?: number; y?: number; button?: "left" | "right"; count?: number } & Coords) {
+    if (element === undefined && (x === undefined || y === undefined)) throw new Error("Give an element id or x and y.");
+    return { action: "click" as const, element, ...(element === undefined ? computer.toScreen(x!, y!, c) : {}), button, count };
+  },
+  type_text: ({ text, element, replace, app }: { text?: string; element?: number; replace?: boolean; app?: string }) =>
+    ({ action: "type" as const, text: need(text, "text"), element, replace, app }),
+  press_keys: ({ keys, app }: { keys?: string; app?: string }) => ({ action: "key" as const, keys: need(keys, "keys"), app }),
+  scroll: ({ x, y, dx, dy, ...c }: { x?: number; y?: number; dx?: number; dy?: number } & Coords) =>
+    ({ action: "scroll" as const, ...(x !== undefined && y !== undefined ? computer.toScreen(x, y, c) : {}), dx, dy }),
+  drag({ x1, y1, x2, y2, ...c }: { x1?: number; y1?: number; x2?: number; y2?: number } & Coords) {
+    const a = computer.toScreen(need(x1, "x1"), need(y1, "y1"), c), b = computer.toScreen(need(x2, "x2"), need(y2, "y2"), c);
+    return { action: "drag" as const, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+  },
+  open_app: ({ name }: { name?: string }) => ({ action: "focus_app" as const, name: need(name, "name") }),
+  open_url: ({ url }: { url?: string }) => ({ action: "open_url" as const, url: need(url, "url") }),
+};
+const STEP_TOOLS = Object.keys(requests) as [keyof typeof requests, ...(keyof typeof requests)[]];
+
+/** What do_steps answers: what was done, and exactly where it stopped, so nothing is done twice. */
+export function stepsText(r: computer.StepsDone): string {
+  const out = [r.done.length ? `Done:\n${r.done.join("\n")}` : "Nothing was done."];
+  if (r.failed) out.push(`STOPPED at ${r.failed}`);
+  if (r.notRun.length) out.push(`Not run:\n${r.notRun.join("\n")}`);
+  return `${out.join("\n")}\nFront app: ${r.frontApp}.`;
+}
+
 const done = (r: computer.ActionDone) => `Done: ${r.done}. Front app: ${r.frontApp}.`;
 
-/** Using the computer through VisionCLI.app: ui_elements, click, type_text, press_keys, scroll, drag, open_app, open_url, announce. */
+/** Using the computer through VisionCLI.app: ui_elements, click, type_text, press_keys, scroll, drag, open_app, open_url, do_steps, announce. */
 export function register(server: McpServer) {
   server.registerTool(
     "ui_elements",
@@ -74,14 +104,7 @@ export function register(server: McpServer) {
         look_after: lookAfter,
       },
     },
-    act(async ({ element, x, y, image, screen, button, count }) => {
-      let p = {};
-      if (element === undefined) {
-        if (x === undefined || y === undefined) throw new Error("Give an element id or x and y.");
-        p = computer.toScreen(x, y, { image, screen });
-      }
-      return done(await computer.send({ action: "click", element, ...p, button, count }));
-    }),
+    act(async (a) => done(await computer.send(requests.click(a)))),
   );
 
   server.registerTool(
@@ -99,7 +122,7 @@ export function register(server: McpServer) {
         look_after: lookAfter,
       },
     },
-    act(async ({ text, element, replace, app }) => done(await computer.send({ action: "type", text, element, replace, app }))),
+    act(async (a) => done(await computer.send(requests.type_text(a)))),
   );
 
   server.registerTool(
@@ -113,7 +136,7 @@ export function register(server: McpServer) {
         look_after: lookAfter,
       },
     },
-    act(async ({ keys, app }) => done(await computer.send({ action: "key", keys, app }))),
+    act(async (a) => done(await computer.send(requests.press_keys(a)))),
   );
 
   server.registerTool(
@@ -130,10 +153,7 @@ export function register(server: McpServer) {
         look_after: lookAfter,
       },
     },
-    act(async ({ x, y, image, screen, dx, dy }) => {
-      const p = x !== undefined && y !== undefined ? computer.toScreen(x, y, { image, screen }) : {};
-      return done(await computer.send({ action: "scroll", ...p, dx, dy }));
-    }),
+    act(async (a) => done(await computer.send(requests.scroll(a)))),
   );
 
   server.registerTool(
@@ -143,11 +163,7 @@ export function register(server: McpServer) {
       description: "Drag with the left mouse button from (x1,y1) to (x2,y2): move files, select text, resize, reorder.",
       inputSchema: { x1: z.number(), y1: z.number(), x2: z.number(), y2: z.number(), ...coords, look_after: lookAfter },
     },
-    act(async ({ x1, y1, x2, y2, image, screen }) => {
-      const a = computer.toScreen(x1, y1, { image, screen });
-      const b = computer.toScreen(x2, y2, { image, screen });
-      return done(await computer.send({ action: "drag", x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
-    }),
+    act(async (a) => done(await computer.send(requests.drag(a)))),
   );
 
   server.registerTool(
@@ -157,7 +173,7 @@ export function register(server: McpServer) {
       description: 'Open an app, or bring it to the front if it\'s running, e.g. "Xcode", "Slack", "Simulator", "Android Studio", "Figma".',
       inputSchema: { name: z.string(), look_after: lookAfter },
     },
-    act(async ({ name }) => done(await computer.send({ action: "focus_app", name }))),
+    act(async (a) => done(await computer.send(requests.open_app(a)))),
   );
 
   server.registerTool(
@@ -167,7 +183,49 @@ export function register(server: McpServer) {
       description: "Open a link or file URL with its default app (browser, Figma, Slack deep links, vscode://, etc.).",
       inputSchema: { url: z.string(), look_after: lookAfter },
     },
-    act(async ({ url }) => done(await computer.send({ action: "open_url", url }))),
+    act(async (a) => done(await computer.send(requests.open_url(a)))),
+  );
+
+  // One flat step shape with an enum, not a union per tool: some assistants reject tools whose schema has unions.
+  server.registerTool(
+    "do_steps",
+    {
+      title: "Do several steps at once",
+      description:
+        "Do 1-10 actions in a row in one call: much faster than one call per action. Use it whenever you already know the next steps from what you see " +
+        "(fill several fields and click Save; open an app and press keys). The user approves the whole list once. It stops at the first step that fails, or " +
+        "that touches a password or system settings, and tells you what was done. Don't use it past a point where you need to look first: element ids " +
+        "only work while those elements are still there. Each step names one of the other tools and takes that tool's fields.",
+      inputSchema: {
+        steps: z.array(z.object({
+          tool: z.enum(STEP_TOOLS),
+          element: z.number().int().optional().describe("click, type_text: id from ui_elements"),
+          x: z.number().optional().describe("click, scroll"),
+          y: z.number().optional(),
+          ...coords,
+          button: z.enum(["left", "right"]).optional(),
+          count: z.number().int().min(1).max(3).optional().describe("click: 2 = double-click"),
+          text: z.string().optional().describe("type_text (short; long text goes in its own type_text call)"),
+          replace: z.boolean().optional().describe("type_text: set the field's whole value"),
+          keys: z.string().optional().describe('press_keys, e.g. "tab" or "cmd+s"'),
+          app: z.string().optional().describe("type_text, press_keys: the app to send them to"),
+          dx: z.number().int().optional(),
+          dy: z.number().int().optional().describe("scroll: negative = down"),
+          x1: z.number().optional().describe("drag from x1,y1 to x2,y2"), y1: z.number().optional(), x2: z.number().optional(), y2: z.number().optional(),
+          name: z.string().optional().describe("open_app"),
+          url: z.string().optional().describe("open_url"),
+        })).min(1).max(10),
+        look_after: lookAfter,
+      },
+    },
+    act(async ({ steps }) => {
+      const list = steps.map(({ tool, ...a }, i) => {
+        try { return requests[tool](a); } catch (err) { throw new Error(`Step ${i + 1} (${tool}): ${(err as Error).message} Nothing was done.`); }
+      });
+      // An app from before this tool would ask the user to approve "steps" and then not know it.
+      if (!(await computer.send({ action: "status" })).steps) throw new Error("This VisionCLI version can't do several steps at once. Use the single tools, and suggest updating VisionCLI.");
+      return stepsText(await computer.send({ action: "steps", steps: list }));
+    }),
   );
 
   server.registerTool(

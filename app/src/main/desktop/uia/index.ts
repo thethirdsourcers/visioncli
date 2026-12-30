@@ -1,4 +1,4 @@
-import type { Accessibility, DesktopWindow, PickedElement, Point, UIElement } from "../../contracts";
+import type { Accessibility, DesktopWindow, PickedElement, Point, Rect, UIElement } from "../../contracts";
 import { log } from "../../log";
 import { type WinHelper, winHelper } from "../windows/win32";
 
@@ -23,6 +23,11 @@ export class Uia implements Accessibility {
       app: r.app,
       elements: r.elements.map((e) => ({ id: e.id, role: e.role, label: e.label.replace(/\s+/g, " ").trim().slice(0, 100), x: e.x, y: e.y, w: e.w, h: e.h })),
     };
+  }
+
+  async frame(id: number): Promise<Rect | null> {
+    const r = await this.helper.call("frame", { id });
+    return r && { x: r.x, y: r.y, width: r.w, height: r.h };
   }
 
   async press(id: number): Promise<boolean> {

@@ -22,8 +22,8 @@ Use it whenever the user refers to something they are looking at: "this file", "
 - Using the computer (any app): \`ui_elements\` lists the front app's controls with ids → \`click\` / \`type_text\` by id;
   or \`look\` then \`click\` at pixel x/y in that screenshot. \`press_keys\` for Enter/shortcuts, \`scroll\`, \`drag\`, \`open_app\`,
   \`open_url\`. In Chrome/Brave use the browser_* tools instead (never ⌘L/⌘T or typing URLs): they're exact, see into frames
-  and reuse tabs; pixel clicks there only for canvas, cross-origin frames or browser dialogs. Work step by step and verify
-  with \`look_after: true\` or \`look\`. The user approves actions in a bubble; if they
+  and reuse tabs; pixel clicks there only for canvas, cross-origin frames or browser dialogs. When you already know the next few
+  steps, send them together with \`do_steps\` (one approval, much faster); otherwise work step by step. Verify with \`look_after: true\` or \`look\`. The user approves actions in a bubble; if they
   decline or press Esc, stop and ask.
 - Browser (Brave/Chrome): \`browser_tabs\`, \`browser_open\`, \`browser_switch_tab\`, \`browser_navigate\`, \`browser_read\`,
   \`browser_elements\` → \`browser_click\` / \`browser_type\` / \`browser_select\` (dropdowns) by element id, \`browser_scroll\`. Prefer these over screenshots for

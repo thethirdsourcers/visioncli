@@ -143,7 +143,7 @@ function renderApproval(st: OverlayState) {
     <div class="title-row"><span class="hand">${icons.hand}</span><span class="title">${esc(req.summary)}</span>
       <span class="spacer"></span>${st.project ? `<span class="project">${esc(st.project)}</span>` : ""}</div>
     ${req.tool ? `<div class="tool">${esc(req.tool)}</div>` : ""}
-    ${lines.length ? `<div class="diff">${lines.map((l) => `<div class="${l.kind}">${esc(prefix[l.kind] + l.text)}</div>`).join("")}</div>` : ""}
+    ${lines.length ? `<div class="diff${req.tool ? "" : " wrap"}">${lines.map((l) => `<div class="${l.kind}">${esc(prefix[l.kind] + l.text)}</div>`).join("")}</div>` : ""}
     <div class="buttons">
       <button class="capsule-btn primary" data-approve="allow">Allow&nbsp;&nbsp;${esc(st.keys.allow)}</button>
       <button class="capsule-btn outline" data-approve="allowAll">Allow all this session</button>

@@ -81,6 +81,7 @@ describe("timeouts", () => {
     assert.equal(timeoutFor("elements"), 8000);
     assert.equal(timeoutFor("click"), 5 * 60_000);
     assert.equal(timeoutFor("not_an_action"), 5 * 60_000);
+    assert.ok(timeoutFor("steps") > timeoutFor("click"), "the approval, then the steps themselves");
   });
   test("every action has a timeout", () => {
     for (const a of CONTROL_ACTIONS) assert.ok(timeoutFor(a) > 0, a);

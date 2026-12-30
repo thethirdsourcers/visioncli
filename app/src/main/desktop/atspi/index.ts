@@ -58,6 +58,8 @@ class Atspi implements Accessibility {
   private connecting: Promise<Bus> | null = null;
   private ids = new Map<number, Node>();
 
+  private off: Point = { x: 0, y: 0 }; // of the window elements() listed
+
   constructor(private locateWindow?: LocateWindow, private activeWindow?: ActiveWindow) {}
 
   // ── bus ──
@@ -183,7 +185,7 @@ class Atspi implements Accessibility {
     await this.a11y();
     const t = await this.target(appName);
     if (!t) return { app: appName ?? "", elements: [] };
-    const off = await this.offset(t.app, t.name, t.window.ref);
+    const off = this.off = await this.offset(t.app, t.name, t.window.ref);
     const items: UIElement[] = [];
     let nextId = 1;
     await this.walk(t.window, async (n) => {
@@ -202,6 +204,13 @@ class Atspi implements Accessibility {
       this.ids.set(nextId++, n);
     });
     return { app: t.name, elements: items };
+  }
+
+  async frame(id: number): Promise<Rect | null> {
+    const n = this.ids.get(id);
+    if (!n || !this.bus || !hasState(await this.state(n.ref), SHOWING)) return null;
+    const f = await this.extents(n.ref);
+    return f && f.width > 1 && f.height > 1 ? { ...f, x: f.x + this.off.x, y: f.y + this.off.y } : null;
   }
 
   async press(id: number): Promise<boolean> {

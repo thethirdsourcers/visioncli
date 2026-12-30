@@ -348,6 +348,15 @@ namespace VcliWin
                     return "false";
                 });
 
+                Check("frame", () =>
+                {
+                    var e = Arr(Obj(Call("elements"))["elements"]).Select(Obj).First();
+                    var f = Obj(Call("frame", "id", e["id"]));
+                    foreach (var k in new[] { "x", "y", "w", "h" }) Assert(Convert.ToInt32(f[k]) == Convert.ToInt32(e[k]), k + " matches the listing");
+                    Assert(Call("frame", "id", 99999) == null, "an unknown element has no frame");
+                    return "same place";
+                });
+
                 Check("setValue", () =>
                 {
                     var els = Arr(Obj(Call("elements"))["elements"]).Select(Obj).ToList();

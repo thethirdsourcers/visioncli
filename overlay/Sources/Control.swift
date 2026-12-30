@@ -111,6 +111,7 @@ enum Computer {
     /// Screen point (top-left global coordinates, as window bounds use) → CGEvent location (same space).
     private static func post(_ type: CGEventType, at p: CGPoint, button: CGMouseButton = .left, clicks: Int = 1) {
         guard let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { return }
+        e.flags = [] // or the ⌘ of a shortcut pressed just before sticks to it: a ⌘-click
         e.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
         e.post(tap: .cghidEventTap)
     }
@@ -145,8 +146,9 @@ enum Computer {
 
     static func scroll(at p: CGPoint?, dx: Int, dy: Int) {
         if let p { move(to: p); usleep(40_000) }
-        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0)?
-            .post(tap: .cghidEventTap)
+        let e = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx), wheel3: 0)
+        e?.flags = []
+        e?.post(tap: .cghidEventTap)
     }
 
     static func type(_ text: String) {
@@ -171,6 +173,7 @@ enum Computer {
             let units = Array(String(ch).utf16)
             for down in [true, false] {
                 guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
+                e.flags = [] // or typing after ⌘S would be ⌘-letters: the text is lost and may trigger menu commands
                 units.withUnsafeBufferPointer { e.keyboardSetUnicodeString(stringLength: units.count, unicodeString: $0.baseAddress) }
                 e.post(tap: .cghidEventTap)
             }
@@ -257,6 +260,7 @@ final class UIElements {
     private var elements: [Int: AXUIElement] = [:]
     private(set) var appName = ""
     private(set) var app: NSRunningApplication?
+    private(set) var listing = 0 // ids belong to the last list()
 
     struct Item { let id: Int; let role: String; let label: String; let frame: CGRect; let secure: Bool }
 
@@ -268,6 +272,7 @@ final class UIElements {
 
     func list(appNamed name: String?) -> (String, [Item]) {
         elements = [:]
+        listing += 1
         let app: NSRunningApplication?
         if let name, !name.isEmpty {
             app = Computer.runningApp(named: name)
@@ -390,6 +395,7 @@ enum ControlAction: String, CaseIterable {
     case openApp = "open_app"
     case focusApp = "focus_app"
     case openURL = "open_url"
+    case steps
 
     /// Keys and typing go to the app the assistant is working in.
     var usesKeyboard: Bool { self == .type || self == .key }
@@ -436,6 +442,7 @@ extension AppDelegate {
 
     func stopComputerControl() {
         controlStopped = Date()
+        controlStops += 1
         controlLastAction = .distantPast
         if let done = pendingControl {
             pendingControl = nil
@@ -465,9 +472,66 @@ extension AppDelegate {
         }
     }
 
+    /// A list of steps the user approved: what must still be true when each one runs. Only made here, never from a request.
+    final class StepBatch {
+        let stops: Int, listing: Int, labels: [Int: String]
+        var more = true
+        init(stops: Int, listing: Int, labels: [Int: String]) { self.stops = stops; self.listing = listing; self.labels = labels }
+    }
+    private static let stoppedByUser = "The user pressed Esc to stop you using the computer. Stop and ask them how to continue."
+
+    /// Several actions, approved once as a list; stops at the first that fails and says what was and wasn't done.
+    /// Runs on ControlServer.queue.
+    private func runSteps(_ r: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+        let steps = r["steps"] as? [[String: Any]] ?? []
+        var labels: [Int: String] = [:]
+        for case let id? in steps.map({ ($0["element"] as? NSNumber)?.intValue }) where uiElements.element(id) != nil { labels[id] = uiElements.label(id) }
+        let lines: [String]
+        switch ControlText.stepLines(steps, label: { labels[$0] }) {
+        case .failure(let e): reply(["error": e.message]); return
+        case .success(let l): lines = l
+        }
+        if labels.keys.contains(where: { uiElements.isSecure($0) }) {
+            reply(["error": "A password field needs its own approval: do that step on its own. Nothing was done."]); return
+        }
+        let listing = uiElements.listing
+        DispatchQueue.main.async {
+            if let stopped = self.controlStopped, Date().timeIntervalSince(stopped) < 120 { reply(["error": Self.stoppedByUser]); return }
+            let batch = StepBatch(stops: self.controlStops, listing: listing, labels: labels)
+            var done: [String] = []
+            func next() {
+                let i = done.count
+                guard i < steps.count else {
+                    reply(["ok": true, "done": done, "notRun": [String](), "frontApp": Computer.frontApp?.localizedName ?? ""]); return
+                }
+                batch.more = i < steps.count - 1
+                ControlServer.queue.async {
+                    self.handleControl(steps[i], batch: batch) { answer in
+                        DispatchQueue.main.async {
+                            if let error = answer["error"] as? String {
+                                reply(["ok": true, "done": done, "failed": "\(lines[i]): \(error)", "notRun": Array(lines[(i + 1)...]),
+                                       "frontApp": Computer.frontApp?.localizedName ?? ""])
+                            } else {
+                                done.append(lines[i])
+                                next()
+                            }
+                        }
+                    }
+                }
+            }
+            if Settings.computerControl == "auto" || (self.controlAllowUntil.map { Date() < $0 } ?? false) { next(); return }
+            let what = steps.count == 1 ? "do 1 step" : "do \(steps.count) steps"
+            let waiting = self.taskHUD.begin("Waiting for you: \(what)", waiting: true)
+            self.askApproval(what: what, sensitive: false, request: r, lines: lines) { ok in
+                self.taskHUD.update(waiting, ok ? .done : .declined)
+                if ok { next() } else { reply(["error": "The user declined these steps:\n\(lines.joined(separator: "\n"))\nDon't retry them; ask what they'd like instead."]) }
+            }
+        }
+    }
+
     /// Called on ControlServer.queue. Accessibility reads and the actions themselves run there; app state (stop,
     /// approvals, the task panel, hotkeys, the bubble) is only touched on the main thread.
-    func handleControl(_ r: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+    func handleControl(_ r: [String: Any], batch: StepBatch? = nil, reply: @escaping ([String: Any]) -> Void) {
         let action = r["action"] as? String ?? ""
         let kind = ControlAction(rawValue: action) // nil: unknown, refused by perform after the usual checks
         func num(_ k: String) -> CGFloat? { (r[k] as? NSNumber).map { CGFloat($0.doubleValue) } }
@@ -486,7 +550,7 @@ extension AppDelegate {
         case .status:
             DispatchQueue.main.async {
                 reply(["trusted": Computer.isTrusted, "mode": Settings.computerControl,
-                       "frontApp": Computer.frontApp?.localizedName ?? "", "stopped": self.controlStopped != nil])
+                       "frontApp": Computer.frontApp?.localizedName ?? "", "stopped": self.controlStopped != nil, "steps": true])
             }
             return
         case .displays:
@@ -542,11 +606,17 @@ extension AppDelegate {
             reply(["error": "Computer control is turned off in VisionCLI (VisionCLI menu → Settings… → Computer Control). Ask the user to turn it on."]); return
         }
         guard Computer.isTrusted else { reply(needTrust()); return }
+        if kind == .steps { runSteps(r, reply: reply); return }
 
         // Resolve the target here (Accessibility calls into other apps can be slow), then decide on main.
         let element = (r["element"] as? NSNumber)?.intValue
         var target = point()
         if let element { target = uiElements.center(element) }
+        // An earlier step may have changed the window (a list reuses its rows for other items): only act on what was approved.
+        if let batch, let element, batch.listing != uiElements.listing || target == nil
+            || (kind == .click && uiElements.label(element) != batch.labels[element]) {
+            reply(["error": "\(batch.labels[element] ?? "Element \(element)") isn't there any more; call ui_elements again."]); return
+        }
         let elementApp = element != nil ? uiElements.app : nil
         let elementLabel = element.map { uiElements.label($0) }
         let secureTarget = (element.map { uiElements.isSecure($0) } ?? false)
@@ -555,18 +625,16 @@ extension AppDelegate {
         let resolvedTarget = target
         DispatchQueue.main.async {
             self.decideControl(action, r, target: resolvedTarget, element: element, elementApp: elementApp,
-                               elementLabel: elementLabel, secureTarget: secureTarget, reply: reply)
+                               elementLabel: elementLabel, secureTarget: secureTarget, batch: batch, reply: reply)
         }
     }
 
     /// Main thread: refuse after an Esc stop, describe the action, ask for approval when needed, then run it.
     private func decideControl(_ action: String, _ r: [String: Any], target: CGPoint?, element: Int?, elementApp: NSRunningApplication?,
-                               elementLabel: String?, secureTarget: Bool, reply: @escaping ([String: Any]) -> Void) {
+                               elementLabel: String?, secureTarget: Bool, batch: StepBatch?, reply: @escaping ([String: Any]) -> Void) {
         let kind = ControlAction(rawValue: action)
-        func num(_ k: String) -> CGFloat? { (r[k] as? NSNumber).map { CGFloat($0.doubleValue) } }
-        if let stopped = controlStopped, Date().timeIntervalSince(stopped) < 120 {
-            reply(["error": "The user pressed Esc to stop you using the computer. Stop and ask them how to continue."]); return
-        }
+        if let batch, batch.stops != controlStops { reply(["error": Self.stoppedByUser]); return }
+        if let stopped = controlStopped, Date().timeIntervalSince(stopped) < 120 { reply(["error": Self.stoppedByUser]); return }
         controlStopped = nil
 
         // Keys and typing go to the app the assistant is working in (an Accessibility press doesn't bring it
@@ -588,24 +656,7 @@ extension AppDelegate {
             return
         }
         let appName = app?.localizedName ?? "the front app"
-        let what: String = {
-            let on = elementLabel ?? target.map { "(\(Int($0.x)), \(Int($0.y)))" } ?? ""
-            switch kind {
-            case .click:
-                let click = (r["button"] as? String) == "right" ? "right-click" : ((r["count"] as? Int ?? 1) >= 2 ? "double-click" : "click")
-                return "\(click) \(on) in \(appName)"
-            case .type:
-                let t = r["text"] as? String ?? ""
-                return "type \"\(t.count > 60 ? String(t.prefix(60)) + "…" : t)\"\(element != nil ? " into \(on)" : "") in \(appName)"
-            case .key: return "press \(r["keys"] as? String ?? "") in \(appName)"
-            case .scroll: return "scroll in \(appName)"
-            case .drag: return "drag from (\(Int(num("x1") ?? 0)), \(Int(num("y1") ?? 0))) to (\(Int(num("x2") ?? 0)), \(Int(num("y2") ?? 0))) in \(appName)"
-            case .openApp: return "open \(r["name"] as? String ?? "an app")"
-            case .focusApp: return "switch to \(r["name"] as? String ?? "an app")"
-            case .openURL: return "open \(r["url"] as? String ?? "a link")"
-            default: return action
-            }
-        }()
+        let what = ControlText.describe(action, r, on: elementLabel ?? target.map { "(\(Int($0.x)), \(Int($0.y)))" } ?? "", app: appName)
 
         let sensitive = sensitiveApps.contains(app?.bundleIdentifier ?? "") || secureTarget
         let allowed = Settings.computerControl == "auto" || (controlAllowUntil.map { Date() < $0 } ?? false)
@@ -644,7 +695,8 @@ extension AppDelegate {
                     if isEsc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.hotkeys.set(.dismiss, true) } }
                     if let opened { self.controlTarget = opened }
                     self.controlLastAction = Date()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { // let the UI react before the next look
+                    let opens = kind == .openApp || kind == .focusApp || kind == .openURL
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (batch?.more == true && !opens ? 0.15 : 0.35)) { // let the UI react before the next step or look
                         self.taskHUD.update(step, error == nil ? .done : .failed)
                         if let error { reply(["error": error]) }
                         else { reply(["ok": true, "done": what, "frontApp": Computer.frontApp?.localizedName ?? ""]) }
@@ -654,7 +706,11 @@ extension AppDelegate {
             }
         }
 
-        if allowed && !sensitive { run(); return }
+        // Checked as each step runs: an earlier one may have opened a password manager or moved to a password field.
+        if batch != nil && sensitive {
+            reply(["error": "\(label) is sensitive (passwords, payments or system settings), so it needs its own approval. Do it on its own."]); return
+        }
+        if (allowed || batch != nil) && !sensitive { run(); return }
         let waiting = taskHUD.begin("Waiting for you: \(label)", waiting: true)
         askApproval(what: what, sensitive: sensitive, request: r) { [weak self] ok in
             self?.taskHUD.update(waiting, ok ? .done : .declined)
@@ -707,20 +763,20 @@ extension AppDelegate {
         case .openURL:
             guard let url = r["url"] as? String else { return "Missing url." }
             return Computer.openURL(url)
-        case .status, .displays, .announce, .capture, .elements:
+        case .status, .displays, .announce, .capture, .elements, .steps:
             return "Unknown action \(action)." // answered in handleControl; never performed
         }
         return nil
     }
 
-    private func askApproval(what: String, sensitive: Bool, request: [String: Any], done: @escaping (Bool) -> Void) {
+    private func askApproval(what: String, sensitive: Bool, request: [String: Any], lines: [String] = [], done: @escaping (Bool) -> Void) {
         // One card at a time; later actions wait their turn.
         if pendingControl != nil || state.phase == .approval {
-            controlQueue.append { [weak self] in self?.askApproval(what: what, sensitive: sensitive, request: request, done: done) }
+            controlQueue.append { [weak self] in self?.askApproval(what: what, sensitive: sensitive, request: request, lines: lines, done: done) }
             return
         }
         controlLastAction = Date()
-        var detail: [(String, DiffKind)] = []
+        var detail: [(String, DiffKind)] = lines.map { ($0, .context) }
         if let t = request["text"] as? String { detail.append(contentsOf: t.components(separatedBy: "\n").prefix(6).map { ($0, .added) }) }
         if sensitive { detail.append(("Sensitive: passwords, payments or system settings. Check carefully.", .removed)) }
         detail.append(("Esc stops the assistant from using your computer.", .context))

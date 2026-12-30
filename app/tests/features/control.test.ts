@@ -87,7 +87,7 @@ describe("control server over HTTP", () => {
 
   test("read-only: status, displays (+windows), capture", async () => {
     const s = await post({ action: "status" });
-    assert.deepEqual(s.json, { trusted: true, mode: "ask", frontApp: "gedit", stopped: false });
+    assert.deepEqual(s.json, { trusted: true, mode: "ask", frontApp: "gedit", stopped: false, steps: true });
     const d = await post({ action: "displays", windows: true });
     assert.equal(d.json.displays.length, 2);
     assert.deepEqual(d.json.pointer, { x: 5, y: 6 });

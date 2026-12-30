@@ -183,7 +183,7 @@ Slash commands: `/mcp__visioncli__see <question>`, `/mcp__visioncli__point <ques
 | `browser_tabs`, `browser_open`, `browser_switch_tab`, `browser_navigate`, `browser_read`, `browser_elements`, `browser_click`, `browser_type`, `browser_select`, `browser_scroll` | Fast control of the Chrome/Brave you can see, via Apple events (dropdowns, toggles with on/off state, custom React/Radix widgets) |
 | `browser_fill` | Fills a whole form in one call: text fields, dropdowns (native, custom or searchable) and checkboxes |
 | `browser_task` | Hands a multi-step task on the open page to the Jev agent (about 0.4 s a step) |
-| `ui_elements`, `click`, `type_text`, `press_keys`, `scroll`, `drag`, `open_app`, `open_url` | Use any app: Accessibility element list with ids, real mouse/keyboard, by element id or screenshot pixels. Performed by VisionCLI.app (needs Accessibility permission), approved in the bubble |
+| `ui_elements`, `click`, `type_text`, `press_keys`, `scroll`, `drag`, `open_app`, `open_url`, `do_steps` | Use any app: Accessibility element list with ids, real mouse/keyboard, by element id or screenshot pixels. Performed by VisionCLI.app (needs Accessibility permission), approved in the bubble. `do_steps` does up to 10 of these in one call, approved once as a list |
 | `start_voice` | Start the voice overlay |
 </details>
 

@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Bubble
     // Computer control (see Control.swift)
     let controlServer = ControlServer()
     let uiElements = UIElements()
+    var controlStops = 0               // how many times: a new question clears controlStopped, but not for a list that was running
     var controlStopped: Date?          // Esc pressed during a task: refuse actions until the next question
     var controlAllowUntil: Date?       // "Allow all" on an action card: no more cards for a while
     var controlLastAction = Date.distantPast
@@ -200,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Bubble
         updateStatusTitle()
         refreshCandidates()
         AgyModels.refresh(cfg: cfg)
+        AgySetup.allowNewTools()
         if SetupWizard.shouldShow { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.showSetupWizard() } }
         // Gemini (Antigravity) takes ~11 s to start: in bubble mode, have it ready before the first question.
         if Settings.assistant == .antigravity && !Settings.terminalMode {

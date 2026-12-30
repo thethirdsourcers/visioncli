@@ -9,7 +9,7 @@ import { SUP } from "../paths";
 import { settings } from "../settings";
 import {
   READ_ONLY, browserGuardMessage, capitalize, describeAction, isBrowserApp, isBrowserNavShortcut, isControlAction, isSensitiveApp,
-  normalizeUrl, usesKeyboard,
+  normalizeUrl, stepLines, usesKeyboard,
 } from "./actions";
 
 // Computer control: VisionCLI performs mouse/keyboard/app actions for the AI. The MCP server (src/control.ts) sends
@@ -85,6 +85,10 @@ export interface ControlServer {
   handle(request: Req): Promise<Reply>;
 }
 
+/** A list of steps the user approved: what must still be true when each one runs. Only made here, never from a request. */
+interface Batch { stops: number; listing: Map<number, UIElement>; more: boolean }
+
+const STOPPED = "The user pressed Esc to stop you using the computer. Stop and ask them how to continue.";
 const ALLOW_ALL_MS = 15 * 60_000;
 const STOP_REFUSAL_MS = 120_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -101,6 +105,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
   let server: Server | null = null;
   let port = 0;
   let controlStopped: number | null = null;
+  let stops = 0; // how many times: a new question clears controlStopped, but not for a list that was running
   let controlLastAction = 0;
   let controlAllowUntil = 0;
   /** The window keys and typing go to (the app the assistant works in). */
@@ -148,7 +153,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
 
   // ── Read-only requests and target resolution (handleControl) ──────────────────────────────────────────────────
 
-  async function handle(r: Req): Promise<Reply> {
+  async function handle(r: Req, batch?: Batch): Promise<Reply> {
     const action = typeof r.action === "string" ? r.action : "";
     const num = (k: string) => (typeof r[k] === "number" ? (r[k] as number) : undefined);
     const point = (): Point | null => {
@@ -162,7 +167,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
         deps.announce?.(typeof r.text === "string" ? r.text : "");
         return { ok: true };
       case "status":
-        return { trusted: (await deps.inputProblem?.()) == null, mode: mode(), frontApp: await frontApp(), stopped: controlStopped != null };
+        return { trusted: (await deps.inputProblem?.()) == null, mode: mode(), frontApp: await frontApp(), stopped: controlStopped != null, steps: true };
       case "displays": {
         const [displays, pointer] = await Promise.all([deps.desktop.displays(), deps.desktop.pointer().catch(() => null)]);
         const out: Reply = { displays: displays.map((d) => ({ x: d.x, y: d.y, width: d.width, height: d.height })) };
@@ -200,10 +205,12 @@ export function createControlServer(deps: ControlDeps): ControlServer {
       case "elements": {
         if (!(await deps.ax.available().catch(() => false))) return needAccessibility();
         const res = await deps.ax.elements(typeof r.app === "string" && r.app ? r.app : undefined);
-        elements = new Map(res.elements.map((e) => [e.id, e]));
+        // The protocol gives centers (where a click goes); the accessibility backends give top-left corners.
+        const list = res.elements.map((e) => ({ ...e, x: Math.round(e.x + e.w / 2), y: Math.round(e.y + e.h / 2) }));
+        elements = new Map(list.map((e) => [e.id, e]));
         elementsWindow = res.app ? await windowForApp(res.app) : null;
         if (elementsWindow) controlTarget = elementsWindow;
-        return { app: res.app, elements: res.elements.map((e) => ({ id: e.id, role: e.role, label: e.label, x: e.x, y: e.y, w: e.w, h: e.h })) };
+        return { app: res.app, elements: list.map((e) => ({ id: e.id, role: e.role, label: e.label, x: e.x, y: e.y, w: e.w, h: e.h })) };
       }
     }
 
@@ -213,12 +220,21 @@ export function createControlServer(deps: ControlDeps): ControlServer {
     const problem = await deps.inputProblem?.();
     if (problem) return { error: problem };
 
+    if (action === "steps") return runSteps(r);
+    if (batch && batch.stops !== stops) return { error: STOPPED };
+
     // Resolve the target (accessibility calls into other apps can be slow), then decide.
     const element = num("element") ?? null;
     let target = point();
     if (element != null) {
       const e = elements.get(element);
       target = e ? { x: e.x, y: e.y } : null;
+      if (batch) {
+        // An earlier step may have changed the window: never act on where the element used to be.
+        const f = batch.listing === elements ? await deps.ax.frame(element).catch(() => null) : null;
+        if (!f) return { error: `${capitalize(batch.listing.get(element)?.role ?? "element")} ${element} isn't there any more; call ui_elements again.` };
+        target = { x: Math.round(f.x + f.width / 2), y: Math.round(f.y + f.height / 2) };
+      }
     }
     const elementApp = element != null ? elementsWindow : null;
     const label = element != null ? elementLabel(element) : null;
@@ -229,15 +245,15 @@ export function createControlServer(deps: ControlDeps): ControlServer {
       return target ? isSecure({ at: target }) : false;
     };
     const secureTarget = await secure();
-    return decide(action, r, target, element, elementApp, label, secureTarget);
+    return decide(action, r, target, element, elementApp, label, secureTarget, batch);
   }
 
   // ── Refuse after Esc, describe, ask, run (decideControl) ──────────────────────────────────────────────────────
 
   async function decide(action: string, r: Req, target: Point | null, element: number | null, elementApp: DesktopWindow | null,
-                        label: string | null, secureTarget: boolean): Promise<Reply> {
+                        label: string | null, secureTarget: boolean, batch?: Batch): Promise<Reply> {
     if (controlStopped != null && Date.now() - controlStopped < STOP_REFUSAL_MS) {
-      return { error: "The user pressed Esc to stop you using the computer. Stop and ask them how to continue." };
+      return { error: STOPPED };
     }
     controlStopped = null;
 
@@ -288,17 +304,44 @@ export function createControlServer(deps: ControlDeps): ControlServer {
       }
       if (isEsc) setTimeout(() => deps.setStopKey?.(true), 300);
       controlLastAction = Date.now();
-      await sleep(350); // let the UI react before the next look
+      await sleep(batch?.more && !/^(open|focus)_/.test(action) ? 150 : 350); // let the UI react before the next step or look
       if (step != null) deps.tasks?.update(step, error == null ? "done" : "failed");
       releaseEscIfIdle();
       return error != null ? { error } : { ok: true, done: what, frontApp: await frontApp() };
     };
 
-    if (allowed && !sensitive) return run();
+    // Checked as each step runs: an earlier one may have opened a password manager or moved to a password field.
+    if (batch && sensitive) return { error: `${stepLabel} is sensitive (passwords, payments or system settings), so it needs its own approval. Do it on its own.` };
+    if ((allowed || batch) && !sensitive) return run();
     const waiting = deps.tasks?.begin(`Waiting for you: ${stepLabel}`, true);
     const ok = await askApproval(what, sensitive, r);
     if (waiting != null) deps.tasks?.update(waiting, ok ? "done" : "declined");
     return ok ? run() : { error: `The user declined: ${what}. Don't retry it; ask what they'd like instead.` };
+  }
+
+  /** Several actions, approved once as a list; stops at the first that fails and says what was and wasn't done. */
+  async function runSteps(r: Req): Promise<Reply> {
+    if (controlStopped != null && Date.now() - controlStopped < STOP_REFUSAL_MS) return { error: STOPPED };
+    const plan = stepLines(r.steps, (id) => (elements.has(id) ? elementLabel(id) : null));
+    if ("error" in plan) return plan;
+    const steps = r.steps as Req[];
+    if (steps.some((s) => elements.get(Number(s.element))?.label === "(password field)")) return { error: "A password field needs its own approval: do that step on its own. Nothing was done." };
+    const batch: Batch = { stops, listing: elements, more: true };
+    if (!(mode() === "auto" || Date.now() < controlAllowUntil)) {
+      const what = steps.length === 1 ? "do 1 step" : `do ${steps.length} steps`;
+      const waiting = deps.tasks?.begin(`Waiting for you: ${what}`, true);
+      const ok = await askApproval(what, false, r, plan.lines);
+      if (waiting != null) deps.tasks?.update(waiting, ok ? "done" : "declined");
+      if (!ok) return { error: `The user declined these steps:\n${plan.lines.join("\n")}\nDon't retry them; ask what they'd like instead.` };
+    }
+    const done: string[] = [];
+    for (const [i, step] of steps.entries()) {
+      batch.more = i < steps.length - 1;
+      const reply = await handle(step, batch);
+      if (reply.error) return { ok: true, done, failed: `${plan.lines[i]}: ${reply.error}`, notRun: plan.lines.slice(i + 1), frontApp: await frontApp() };
+      done.push(plan.lines[i]);
+    }
+    return { ok: true, done, notRun: [], frontApp: await frontApp() };
   }
 
   function needAccessibility(): Reply {
@@ -325,8 +368,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
           if (typeof r.text !== "string") return "Missing text.";
           if (element != null) {
             if (r.replace === true && elements.has(element) && await deps.ax.setValue(element, r.text).catch(() => false)) return null;
-            const e = elements.get(element);
-            if (e) { await deps.input.click({ x: e.x, y: e.y }, "left", 1); await sleep(120); }
+            if (target) { await deps.input.click(target, "left", 1); await sleep(120); }
           }
           await deps.input.type(r.text);
           return null;
@@ -374,11 +416,11 @@ export function createControlServer(deps: ControlDeps): ControlServer {
 
   // ── Approvals (askApproval / finishControlApproval) ───────────────────────────────────────────────────────────
 
-  function askApproval(what: string, sensitive: boolean, request: Req): Promise<boolean> {
+  function askApproval(what: string, sensitive: boolean, request: Req, lines: string[] = []): Promise<boolean> {
     return new Promise((done) => {
       const go = () => {
         controlLastAction = Date.now();
-        const detail: ApprovalCard["detail"] = [];
+        const detail: ApprovalCard["detail"] = lines.map((text) => ({ text, kind: "context" }));
         if (typeof request.text === "string") detail.push(...request.text.split("\n").slice(0, 6).map((text) => ({ text, kind: "added" as const })));
         if (sensitive) detail.push({ text: "Sensitive: passwords, payments or system settings. Check carefully.", kind: "removed" });
         detail.push({ text: "Esc stops the assistant from using your computer.", kind: "context" });
@@ -442,7 +484,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
   return {
     get port() { return port; },
     get active() { return active(); },
-    handle,
+    handle: (r) => handle(r),
 
     start() {
       return new Promise<number>((resolve, reject) => {
@@ -480,6 +522,7 @@ export function createControlServer(deps: ControlDeps): ControlServer {
 
     stopComputerControl() {
       controlStopped = Date.now();
+      stops++;
       controlLastAction = 0;
       if (pending) {
         const p = pending;

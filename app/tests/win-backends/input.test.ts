@@ -82,6 +82,7 @@ test("Uia: elements/press/setValue/isSecure/windowText go to the helper; failure
     hello: () => ({ version: "1", dpiAware: true, arch: "x64" }),
     elements: () => ({ app: "Notepad", elements: [{ id: 1, role: "Button", label: "  Save\n now ", x: 1, y: 2, w: 3, h: 4 }] }),
     press: (p) => p.id === 1,
+    frame: (p) => (p.id === 1 ? { x: 1, y: 2, w: 3, h: 4 } : null),
     setValue: () => true,
     isSecure: (p) => p.id === 2 || p.x === 9 || !!p.focused,
     windowText: (p) => ({ app: "Notepad", title: "a.txt", text: "y".repeat(p.max + 10) }),
@@ -93,6 +94,8 @@ test("Uia: elements/press/setValue/isSecure/windowText go to the helper; failure
   assert.deepEqual(h.of("elements"), [{ excludePid: 4242 }, { app: "Chrome", excludePid: 4242 }]);
   assert.equal(await ax.press(1), true);
   assert.equal(await ax.press(5), false);
+  assert.deepEqual(await ax.frame(1), { x: 1, y: 2, width: 3, height: 4 });
+  assert.equal(await ax.frame(5), null);
   assert.equal(await ax.setValue(1, "hi"), true);
   assert.deepEqual(h.of("setValue"), [{ id: 1, text: "hi" }]);
   assert.equal(await ax.isSecure({ id: 2 }), true);

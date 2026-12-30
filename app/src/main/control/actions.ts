@@ -15,6 +15,7 @@ export const ControlAction = {
   openApp: "open_app",
   focusApp: "focus_app",
   openURL: "open_url",
+  steps: "steps",
 } as const;
 export type ControlActionName = (typeof ControlAction)[keyof typeof ControlAction];
 
@@ -94,22 +95,22 @@ type Req = Record<string, unknown>;
 const n = (r: Req, k: string): number | undefined => (typeof r[k] === "number" ? (r[k] as number) : undefined);
 
 /** The step, in words: "click "Save" button in Files", "type "hello" in gedit" … (Control.swift `what`). */
-export function describeAction(action: string, r: Req, ctx: { appName: string; elementLabel?: string | null; target?: { x: number; y: number } | null; element?: number | null }): string {
+export function describeAction(action: string, r: Req, ctx: { appName: string; elementLabel?: string | null; target?: { x: number; y: number } | null; element?: number | null; full?: boolean }): string {
   const on = ctx.elementLabel ?? (ctx.target ? `(${Math.trunc(ctx.target.x)}, ${Math.trunc(ctx.target.y)})` : "");
-  const appName = ctx.appName;
+  const inApp = ctx.appName ? ` in ${ctx.appName}` : "";
   switch (action) {
     case "click": {
       const click = r.button === "right" ? "right-click" : (n(r, "count") ?? 1) >= 2 ? "double-click" : "click";
-      return `${click} ${on} in ${appName}`;
+      return `${click} ${on}${inApp}`;
     }
     case "type": {
       const t = typeof r.text === "string" ? r.text : "";
       const chars = [...t];
-      return `type "${chars.length > 60 ? chars.slice(0, 60).join("") + "…" : t}"${ctx.element != null ? ` into ${on}` : ""} in ${appName}`;
+      return `type "${chars.length > 60 && !ctx.full ? chars.slice(0, 60).join("") + "…" : t}"${ctx.element != null ? ` into ${on}` : ""}${inApp}`;
     }
-    case "key": return `press ${typeof r.keys === "string" ? r.keys : ""} in ${appName}`;
-    case "scroll": return `scroll in ${appName}`;
-    case "drag": return `drag from (${Math.trunc(n(r, "x1") ?? 0)}, ${Math.trunc(n(r, "y1") ?? 0)}) to (${Math.trunc(n(r, "x2") ?? 0)}, ${Math.trunc(n(r, "y2") ?? 0)}) in ${appName}`;
+    case "key": return `press ${typeof r.keys === "string" ? r.keys : ""}${inApp}`;
+    case "scroll": return `scroll${inApp}`;
+    case "drag": return `drag from (${Math.trunc(n(r, "x1") ?? 0)}, ${Math.trunc(n(r, "y1") ?? 0)}) to (${Math.trunc(n(r, "x2") ?? 0)}, ${Math.trunc(n(r, "y2") ?? 0)})${inApp}`;
     case "open_app": return `open ${typeof r.name === "string" ? r.name : "an app"}`;
     case "focus_app": return `switch to ${typeof r.name === "string" ? r.name : "an app"}`;
     case "open_url": return `open ${typeof r.url === "string" ? r.url : "a link"}`;
@@ -118,6 +119,30 @@ export function describeAction(action: string, r: Req, ctx: { appName: string; e
 }
 
 export const capitalize = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
+
+export const MAX_STEPS = 10;
+/** What fits on one line of the approval card (it cuts longer ones): the user approves a list only if they see all of it. */
+export const MAX_STEP_LINE = 110;
+
+/** The lines the approval card shows for a list of steps, or why the list can't run. */
+export function stepLines(steps: unknown, label: (element: number) => string | null): { lines: string[] } | { error: string } {
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) return { error: `Give 1 to ${MAX_STEPS} steps.` };
+  const lines: string[] = [];
+  for (const [i, s] of (steps as Req[]).entries()) {
+    const no = `Step ${i + 1}`;
+    const action = typeof s?.action === "string" ? s.action : "";
+    if (!isControlAction(action) || READ_ONLY.has(action) || action === "steps") return { error: `${no}: "${action}" can't be part of a list. Nothing was done.` };
+    const element = n(s, "element") ?? null;
+    const elementLabel = element != null ? label(element) : null;
+    if (element != null && !elementLabel) return { error: `${no}: there's no element ${element}; call ui_elements again. Nothing was done.` };
+    const x = n(s, "x"), y = n(s, "y");
+    const what = describeAction(action, s, { appName: typeof s.app === "string" ? s.app : "", elementLabel, element, target: x != null && y != null ? { x, y } : null, full: true });
+    const line = `${i + 1}. ${capitalize(what).replace(/\r?\n/g, "⏎").replace(/\t/g, "⇥")}`;
+    if ([...line].length > MAX_STEP_LINE) return { error: `${no} is too long to show the user in a list; do it on its own. Nothing was done.` };
+    lines.push(line);
+  }
+  return { lines };
+}
 
 /** "https://" is added to bare hosts; null for something that isn't a URL. */
 export function normalizeUrl(s: string): string | null {

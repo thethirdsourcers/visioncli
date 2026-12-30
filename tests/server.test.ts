@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, test } from "node:test";
 import { server } from "../src/server.js";
+import { stepsText } from "../src/tools/computer.js";
 
 // The tool list is the server's public surface (Claude Code and Antigravity allow rules name these tools).
 const TOOLS = [
@@ -10,7 +11,7 @@ const TOOLS = [
   "db_schema", "db_query",
   "browser_tabs", "browser_open", "browser_switch_tab", "browser_navigate", "browser_read", "browser_elements",
   "browser_click", "browser_type", "browser_select", "browser_hover", "browser_drag", "browser_upload", "browser_fill", "browser_scroll", "browser_task",
-  "ui_elements", "click", "type_text", "press_keys", "scroll", "drag", "open_app", "open_url", "announce",
+  "ui_elements", "click", "type_text", "press_keys", "scroll", "drag", "open_app", "open_url", "do_steps", "announce",
   "start_voice",
 ];
 
@@ -43,6 +44,20 @@ describe("MCP server", async () => {
     const r = await client.callTool({ name: "click", arguments: {} });
     assert.equal(r.isError, true);
     assert.equal((r.content as { text: string }[])[0].text, "Give an element id or x and y.");
+  });
+
+  test("do_steps names the step that can't work, before anything runs", async () => {
+    const r = await client.callTool({ name: "do_steps", arguments: { steps: [{ tool: "press_keys", keys: "tab" }, { tool: "type_text" }] } });
+    assert.equal(r.isError, true);
+    assert.equal((r.content as { text: string }[])[0].text, "Step 2 (type_text): Missing text. Nothing was done.");
+    // Some assistants reject every tool of a server whose schemas have unions.
+    assert.doesNotMatch(JSON.stringify((await client.listTools()).tools.find((t) => t.name === "do_steps")), /anyOf|oneOf|"const"/);
+  });
+
+  test("do_steps' answer says what was done, where it stopped and what didn't run", () => {
+    assert.equal(stepsText({ ok: true, done: ["1. Press tab"], failed: "2. Press x: no", notRun: ["3. Press b"], frontApp: "Notes" }),
+      "Done:\n1. Press tab\nSTOPPED at 2. Press x: no\nNot run:\n3. Press b\nFront app: Notes.");
+    assert.equal(stepsText({ ok: true, done: [], failed: "1. Press x: no", notRun: [], frontApp: "" }), "Nothing was done.\nSTOPPED at 1. Press x: no\nFront app: .");
   });
 
   test("teardown", async () => { await client.close(); });

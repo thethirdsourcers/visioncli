@@ -252,7 +252,7 @@ enum AgySetup {
                                "browser_tabs", "browser_read", "browser_elements", "browser_open", "browser_switch_tab",
                                "browser_navigate", "browser_scroll",
                                // Computer control: VisionCLI's own approval card gates these.
-                               "ui_elements", "click", "type_text", "press_keys", "scroll", "drag", "open_app", "open_url"]
+                               "ui_elements", "click", "type_text", "press_keys", "scroll", "drag", "open_app", "open_url", "do_steps"]
 
     /// Read-only commands Gemini may run without asking (headless agy can't ask).
     static let safeCommands = ["grep", "rg", "ls", "cat", "head", "tail", "find", "wc", "pwd", "file", "stat", "tree",
@@ -291,6 +291,13 @@ enum AgySetup {
 
     static func addAllowRule(_ rule: String) { editRules { if !$0.contains(rule) { $0.append(rule) } } }
     static func removeAllowRule(_ rule: String) { editRules { $0.removeAll { $0 == rule } } }
+
+    /// do_steps came after most people connected Gemini. It does nothing `click` and the others can't, so whoever allowed those gets it.
+    static func allowNewTools() {
+        guard let s = try? String(contentsOf: settings, encoding: .utf8), s.contains("mcp(visioncli\\/click)") || s.contains("mcp(visioncli/click)"),
+              !s.contains("do_steps)") else { return }
+        addAllowRule("mcp(visioncli/do_steps)")
+    }
 
     static func install(node: String, server: String) throws {
         try FileManager.default.createDirectory(at: mcpConfig.deletingLastPathComponent(), withIntermediateDirectories: true)

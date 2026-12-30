@@ -13,6 +13,7 @@ export function fakes() {
     active: null as DesktopWindow | null,
     secureIds: new Set<number>(),
     secureFocused: false,
+    gone: new Set<number>(), // elements that have left the screen since the listing
     elements: [
       { id: 1, role: "push button", label: "Save", x: 50, y: 60, w: 40, h: 20 },
       { id: 2, role: "text", label: "Name", x: 150, y: 60, w: 100, h: 20 },
@@ -45,6 +46,7 @@ export function fakes() {
   const ax: Accessibility = {
     available: async () => true,
     elements: async () => ({ app: state.active?.app ?? "", elements: state.elements }),
+    frame: async (id) => { const e = state.gone.has(id) ? undefined : state.elements.find((x) => x.id === id); return e ? { x: e.x, y: e.y, width: e.w, height: e.h } : null; },
     press: async (id) => { calls.push(`press ${id}`); return state.pressOk; },
     setValue: async (id, t) => { calls.push(`setValue ${id} ${t}`); return true; },
     isSecure: async (t) => (t.id != null && state.secureIds.has(t.id)) || (!!t.focused && state.secureFocused),
