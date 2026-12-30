@@ -2,11 +2,11 @@
 import "../assistant/_env";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
-  ClaudeBackup, formatBytes, newPassword, parseStatus, parseSummary, progressText, restoredPath, snapshotChoices, statusText,
+  ClaudeBackup, formatBytes, newPassword, parseStatus, parseSummary, progressText, restoredPath, snapshotChoices, spaceText, statusText,
 } from "../../src/main/features/backup";
 import { settings } from "../../src/main/settings";
 
@@ -37,6 +37,21 @@ test("backup: password, snapshots, restored paths", () => {
   assert.match(list[0].name, /2026.*·  bbb$/);
   assert.equal(restoredPath("/t", "/home/me", "linux"), "/t/home/me");
   assert.match(restoredPath("C:\\t", "C:\\Users\\me", "win32"), /t[\\/]C[\\/]Users[\\/]me$/);
+});
+
+test("backup: space used by the folder, and what's online only", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "backup-space-"));
+  assert.equal(await spaceText(repo), "");
+  assert.equal(await spaceText(join(repo, "missing")), "");
+  mkdirSync(join(repo, "snapshots"));
+  mkdirSync(join(repo, "data", "ab"), { recursive: true });
+  writeFileSync(join(repo, "snapshots", "one"), Buffer.alloc(100_000, 1));
+  writeFileSync(join(repo, "data", "ab", "pack"), Buffer.alloc(1_900_000, 1));
+  assert.equal(await spaceText(repo), "Space used: 2 MB for 1 snapshot");
+  // A sparse file has a size but takes no room, like a cloud folder's online-only file.
+  truncateSync(join(repo, "data", "ab", "pack"), 0);
+  truncateSync(join(repo, "data", "ab", "pack"), 100_000_000);
+  if (process.platform !== "win32") assert.match(await spaceText(repo), /^Space used: 100\.1 MB for 1 snapshot, .* of it on this computer \(the rest is online only\)$/);
 });
 
 // A fake restic: logs its arguments and password, and restores a marker file (or fails with FAKE_FAIL).
@@ -76,7 +91,9 @@ test("backup: restore swaps ~/.claude, keeps the old one aside, and leaves it al
   assert.ok(existsSync(join(home, aside, ".claude.json")));
   assert.ok(!readdirSync(home).some((n) => n.startsWith(".claude-restore-")), "staging folder removed");
 
+  await b.backUp();
   const calls = readFileSync(join(fake!, "calls"), "utf8");
+  assert.match(calls, /\nunlock \|.*\nbackup --json /, "a dead lock is cleared before each backup");
   assert.ok(calls.includes("| s3cret-pw"), "password through RESTIC_PASSWORD");
   assert.ok(!calls.split("\n").some((l) => l.split(" | ")[0].includes("s3cret")), "never in the arguments");
   settings.setStore("claudeBackupFolder", undefined);

@@ -43,7 +43,7 @@ App.prototype.startBackup = function (this: App) {
 
 App.prototype.backupSnapshot = function (this: App) {
   const b = this.backup, found = !!restic();
-  return { restic: found, folder: b.folder, running: b.running, status: b.status || (found ? "" : installHint()), fraction: b.fraction, askPassword: !!b.pendingFolder, snapshots: b.snapshots };
+  return { restic: found, folder: b.folder, running: b.running, status: b.status || (found ? "" : installHint()), fraction: b.fraction, space: b.space, askPassword: !!b.pendingFolder, snapshots: b.snapshots };
 };
 
 App.prototype.backupAction = async function (this: App, name, value) {

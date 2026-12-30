@@ -91,7 +91,7 @@ console.log(${JSON.stringify(JSON.stringify(event))});`);
       "-p --model haiku --output-format stream-json --verbose --no-session-persistence --max-turns 1 Reply with just: ok");
   });
 
-  test("today's tokens: incremental reads, dedupe by message id, only today", () => {
+  test("today's tokens: incremental reads, dedupe by message id, only today", async () => {
     const dir = tmp("vcli-usage-");
     mkdirSync(join(dir, "proj"), { recursive: true });
     const file = join(dir, "proj", "s.jsonl");
@@ -99,12 +99,12 @@ console.log(${JSON.stringify(JSON.stringify(event))});`);
     const line = (id: string, ts: Date, inp: number) => JSON.stringify({ type: "assistant", timestamp: ts.toISOString(), message: { id, usage: { input_tokens: inp, cache_creation_input_tokens: 5, output_tokens: 7, cache_read_input_tokens: 100 } } }) + "\n";
     writeFileSync(file, line("m1", now, 10) + line("m1", now, 10) + line("old", new Date(now.getTime() - 3 * 86400_000), 1000));
     const u = new UsageTracker(store(), dir);
-    assert.deepEqual(u.countToday(now), { requests: 1, input: 15, output: 7, cached: 100 });
+    assert.deepEqual(await u.countToday(now), { requests: 1, input: 15, output: 7, cached: 100 });
     appendFileSync(file, line("m2", now, 20) + '{"type":"assistant","usage": partial');
-    assert.deepEqual(u.countToday(now), { requests: 2, input: 40, output: 14, cached: 200 });
+    assert.deepEqual(await u.countToday(now), { requests: 2, input: 40, output: 14, cached: 200 });
     // The unfinished line is re-read once complete.
     appendFileSync(file, `, "timestamp":"x"}\n`);
-    assert.equal(u.countToday(now).requests, 2);
+    assert.equal((await u.countToday(now)).requests, 2);
   });
 });
 

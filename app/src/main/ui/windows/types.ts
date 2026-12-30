@@ -155,6 +155,7 @@ export interface SettingsSnapshot {
     running: boolean;
     status: string;
     fraction: number | null;           // 0…1 while a backup or restore runs
+    space: string;                     // "Space used: 2.4 GB for 8 snapshots", "" when unknown
     askPassword: boolean;              // the folder picked has backups: their password is needed
     snapshots: Item[] | null;          // the Restore… picker (newest first), null when closed
   };

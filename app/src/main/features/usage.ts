@@ -31,6 +31,7 @@ export class UsageTracker {
   private refreshing = false;
   private scans = new Map<string, FileScan>();
   private scansDay = 0;
+  private scanning = false;
 
   constructor(private store: Store = settings, private projectsDir = join(homedir(), ".claude/projects")) {
     this.session = store.getStore<UsageWindow>("usage.session") ?? null;
@@ -89,16 +90,14 @@ export class UsageTracker {
 
   /** Re-counts today's tokens (at most once a minute). */
   scanToday(now = Date.now()) {
-    if (now - this.todayScanned < 60_000) return;
+    if (this.scanning || now - this.todayScanned < 60_000) return;
+    this.scanning = true;
     this.todayScanned = now;
-    setImmediate(() => {
-      this.today = this.countToday();
-      this.onChange();
-    });
+    void this.countToday().then((t) => { this.today = t; this.onChange(); }).finally(() => { this.scanning = false; });
   }
 
   /** Transcripts only grow, so each scan reads just the bytes appended since the last one. */
-  countToday(now = new Date()): Today {
+  async countToday(now = new Date()): Promise<Today> {
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     if (this.scansDay !== start) { this.scans = new Map(); this.scansDay = start; }
     const t: Today = { requests: 0, input: 0, output: 0, cached: 0 };
@@ -110,7 +109,7 @@ export class UsageTracker {
       if (st.mtimeMs < start) continue;
       let scan = this.scans.get(file) ?? { offset: 0, ids: [], counts: new Map() };
       if (st.size < scan.offset) scan = { offset: 0, ids: [], counts: new Map() }; // rewritten: start over
-      readAppended(file, scan, start);
+      await readAppended(file, scan, start);
       kept.set(file, scan);
       for (const id of scan.ids) {
         if (seen.has(id)) continue;
@@ -160,12 +159,13 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-/** Reads complete lines appended after `scan.offset`, a few MB at a time (transcripts can be tens of MB). */
-function readAppended(file: string, scan: FileScan, start: number) {
+/** Reads complete lines appended after `scan.offset`, a MB at a time with a pause between (the first scan of a busy
+ *  day reads hundreds of MB, and the app has to keep answering). */
+async function readAppended(file: string, scan: FileScan, start: number) {
   let fd: number;
   try { fd = openSync(file, "r"); } catch { return; }
   try {
-    const chunk = Buffer.alloc(4 << 20);
+    const chunk = Buffer.alloc(1 << 20);
     let carry = Buffer.alloc(0);
     let pos = scan.offset;
     for (;;) {
@@ -176,17 +176,22 @@ function readAppended(file: string, scan: FileScan, start: number) {
       const last = carry.lastIndexOf(0x0a);
       if (last < 0) continue;
       scan.offset += last + 1;
-      parseLines(carry.subarray(0, last + 1).toString("utf8"), scan, start);
+      parseLines(carry.subarray(0, last + 1), scan, start);
       carry = Buffer.from(carry.subarray(last + 1)); // an unfinished last line is read again next time
+      await new Promise((r) => setImmediate(r));
     }
   } finally {
     closeSync(fd);
   }
 }
 
-function parseLines(text: string, scan: FileScan, start: number) {
-  for (const line of text.split("\n")) {
-    if (!line.includes('"usage"') || !line.includes('"assistant"')) continue;
+/** `lines` ends with a newline. Searched as bytes: only the few lines with usage are worth decoding. */
+function parseLines(lines: Buffer, scan: FileScan, start: number) {
+  for (let at = lines.indexOf('"usage"'), end = 0; at >= 0; at = lines.indexOf('"usage"', end)) {
+    const from = lines.lastIndexOf(0x0a, at) + 1;
+    end = lines.indexOf(0x0a, at) + 1;
+    const line = lines.toString("utf8", from, end);
+    if (!line.includes('"assistant"')) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
     const ts = typeof obj?.timestamp === "string" ? Date.parse(obj.timestamp) : NaN;

@@ -372,6 +372,7 @@ function backupCard(s: SettingsSnapshot): HTMLElement {
         h("div.row-title", null, "Back up ~/.claude daily"),
         h("div.row-detail", null, where ? `To ${where}` : "Everything Claude Code knows (CLAUDE.md, settings, skills, memory, plugins, conversations), encrypted, into a folder you pick such as one synced by Google Drive. After the first backup, only what changed is added."),
         b.status && h("div.row-detail", null, b.status),
+        b.space && h("div.row-detail", null, b.space),
         b.fraction != null && h("div", { style: { maxWidth: "260px", paddingTop: "2px" } }, progress(b.fraction))),
       h("div.row-control", null, b.running && spinner(), button(b.folder ? "Change…" : "Choose Folder…", () => act("backupChooseFolder"), { disabled: b.running }))),
   ];

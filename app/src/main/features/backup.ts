@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { log } from "../log";
 import { settings } from "../settings";
 import { userPath, which, withPath } from "./run";
@@ -106,10 +107,27 @@ export function snapshotChoices(json: string): { id: string; name: string }[] {
   });
 }
 
+/** Adds up the backup folder ("" when there's nothing). A cloud folder can keep files online only, so the room taken here is counted apart. */
+export async function spaceText(repo: string): Promise<string> {
+  let total = 0, local = 0, snapshots = 0;
+  for (const e of await readdir(repo, { recursive: true, withFileTypes: true }).catch(() => [])) {
+    if (!e.isFile()) continue;
+    const s = await stat(join(e.parentPath, e.name)).catch(() => null);
+    if (!s) continue;
+    total += s.size;
+    local += s.blocks * 512;
+    if (basename(e.parentPath) === "snapshots") snapshots++;
+  }
+  if (!total) return "";
+  const text = `Space used: ${formatBytes(total)} for ${snapshots} snapshot${snapshots === 1 ? "" : "s"}`;
+  return local < total * 0.9 ? `${text}, ${formatBytes(local)} of it on this computer (the rest is online only)` : text;
+}
+
 export class ClaudeBackup {
   running = false;
   status = "";
   fraction: number | null = null;   // progress of the backup or restore running now
+  space = "";                        // how much room the backups take
   /** An existing repository picked whose password isn't known yet (the card asks for it). */
   pendingFolder: string | null = null;
   /** Snapshots offered by Restore… (null when the picker isn't open). */
@@ -121,9 +139,17 @@ export class ClaudeBackup {
 
   /** The folder picked for backups (the restic repository is a folder inside it); null = backups off. */
   get folder(): string | null { return settings.getStore<string>("claudeBackupFolder") ?? null; }
-  set folder(v: string | null) { settings.setStore("claudeBackupFolder", v ?? undefined); this.changed(); }
+  set folder(v: string | null) { settings.setStore("claudeBackupFolder", v ?? undefined); this.changed(); void this.measureSpace(); }
   get repo(): string | null { return this.folder ? join(this.folder, REPO_NAME) : null; }
   get hasPassword() { return !!this.secret.get(); }
+
+  async measureSpace() {
+    const repo = this.repo;
+    const text = repo ? await spaceText(repo) : "";
+    if (this.repo !== repo || this.space === text) return;
+    this.space = text;
+    this.changed();
+  }
 
   private changed() { this.onChange(); }
   private say(status: string, fraction: number | null = this.fraction) { this.status = status; this.fraction = fraction; this.changed(); }
@@ -131,6 +157,7 @@ export class ClaudeBackup {
   /** Checks hourly and backs up when the last one is a day old (so a computer that sleeps overnight still gets one). */
   start() {
     this.refreshStatus();
+    void this.measureSpace();
     this.timer = setInterval(() => this.backUpIfDue(), 3600_000);
     this.timer.unref?.();
     setTimeout(() => this.backUpIfDue(), 120_000).unref?.();
@@ -228,6 +255,8 @@ export class ClaudeBackup {
     this.say("Backing up…");
     const paths = [join(this.home, ".claude")];
     if (existsSync(join(this.home, ".claude.json"))) paths.push(join(this.home, ".claude.json"));
+    // Quitting during a cleanup leaves a lock that fails every later backup. This removes only dead ones.
+    await this.run(repo, ["unlock"], password);
     const r = await this.run(repo, ["backup", "--json", "--tag", "visioncli", "--exclude", join(this.home, ".claude", ".credentials.json"), ...paths], password,
       (p) => { if (this.running) this.say(progressText("Backing up", p.pct, p.done, p.total), p.pct); });
     // 3 = some files couldn't be read (a conversation being written): the snapshot is still made.
@@ -238,6 +267,7 @@ export class ClaudeBackup {
     }
     this.running = false;
     this.fraction = null;
+    void this.measureSpace();
     if (!ok) {
       log(`claude backup failed: ${r.err.trim().slice(0, 300)}`);
       this.say(`Last backup failed: ${ClaudeBackup.failure(r)}`);
