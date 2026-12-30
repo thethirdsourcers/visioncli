@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "overlay/helpers/tinyasr/**"
+      - "scripts/build-tinyasr.sh"
       - "src/**"
       - "tests/**"
       - "package.json"
@@ -101,3 +103,18 @@ jobs:
           name: windows-desktop
           path: windows-desktop.png
           if-no-files-found: warn
+
+  # The bundled speech helper, built and transcribing a short recording on each kind of machine the release uses.
+  tinyasr:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: sh scripts/build-tinyasr.sh ${{ matrix.arch }} && ls -l app/resources/tinyasr

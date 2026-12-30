@@ -43,7 +43,7 @@ App.prototype.questionReady = async function (this: App, text: string) {
     this.state.question = "";
     // Explain why nothing was transcribed when we know (no engine installed, no microphone…).
     const available = await this.engines.available().catch(() => null);
-    if (available && !available.parakeet && !available.whisper.length) {
+    if (available && !available.parakeet && !available.tinyasr && !available.whisper.length) {
       this.flash("Speech recognition isn't installed yet. Install it in VisionCLI menu → Settings… → Voice → Speech recognition.", 12);
     } else {
       this.flash(`Didn't catch that. Hold ${holdNames(settings.get("holdKey")).name} while you speak.`);

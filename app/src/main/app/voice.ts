@@ -52,7 +52,7 @@ App.prototype.restartSpeechEngine = async function (this: App) {
   this.engine = await this.engines.choose(setting);
 };
 
-/** "parakeet" | "whisper:<model>" | "system". */
+/** "parakeet" | "tinyasr" | "whisper:<model>" | "system". */
 App.prototype.chooseSpeechEngine = async function (this: App, engine: string) {
   if (engine.startsWith("whisper:")) { settings.set("stt", "whisper"); settings.set("whisperModel", engine.slice(8)); }
   else settings.set("stt", engine);
@@ -88,7 +88,7 @@ App.prototype.chooseSpeech = async function (this: App, engine: string) {
 Object.defineProperty(App.prototype, "currentSpeechEngine", {
   get(this: App) {
     const n = this.engine?.name ?? "system";
-    return n === "parakeet" || n.startsWith("whisper:") ? n : "system";
+    return n === "parakeet" || n === "tinyasr" || n.startsWith("whisper:") ? n : "system";
   },
 });
 

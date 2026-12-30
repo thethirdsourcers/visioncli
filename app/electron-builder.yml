@@ -46,6 +46,9 @@ extraResources:
     to: gnome-extension
   - from: resources/kwin
     to: kwin
+  # The TinyASR helper and its models for this arch (scripts/build-tinyasr.sh; without them the app offers no TinyASR).
+  - from: resources/tinyasr
+    to: tinyasr
   # kokoro_server.py runs under python (uv), which can't read files inside app.asar.
   - from: build/assets/kokoro_server.py
     to: assets/kokoro_server.py

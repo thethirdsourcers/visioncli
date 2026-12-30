@@ -53,7 +53,14 @@ test("files: the app build, without tests; the MCP server outside the asar", () 
   assert.equal(extra.server, "build/server");
   assert.equal(extra.bin, "resources/bin");
   assert.equal(extra["bin/install-deps.sh"], "scripts/install-deps.sh");
-  for (const from of Object.values(extra) as string[]) if (!from.startsWith("build/")) assert.ok(existsSync(join(LINUX, from)), from);
+  for (const from of Object.values(extra) as string[]) if (!from.startsWith("build/") && from !== "resources/tinyasr") assert.ok(existsSync(join(LINUX, from)), from);
+  // Built, not in git: the release scripts build it, and in CI stop when it's missing.
+  assert.equal(extra.tinyasr, "resources/tinyasr");
+  for (const f of ["package-release.sh", "package-release-win.ps1"]) {
+    const script = readFileSync(join(LINUX, "scripts", f), "utf8");
+    assert.match(script, /build-tinyasr\.sh/);
+    assert.match(script, /CI\b.*app\/resources\/tinyasr\/tinyasr-server/);
+  }
   for (const hook of [cfg.beforePack, cfg.afterPack]) assert.ok(existsSync(join(LINUX, hook)), hook);
 });
 

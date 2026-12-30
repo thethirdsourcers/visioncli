@@ -45,7 +45,7 @@ const res = join(root, "../overlay/Resources");
 mkdirSync(join(out, "assets"), { recursive: true });
 for (const f of ["mermaid.min.js", "kokoro_server.py", "mascot"]) cpSync(join(res, f), join(out, "assets", f), { recursive: true });
 cpSync(join(root, "../docs/logo.png"), join(out, "assets/logo.png"));
-if (existsSync(join(root, "resources"))) cpSync(join(root, "resources"), join(out, "resources"), { recursive: true });
+if (existsSync(join(root, "resources"))) cpSync(join(root, "resources"), join(out, "resources"), { recursive: true, filter: (f) => !f.endsWith("tinyasr") }); // packed once, by electron-builder.yml
 
 if (tests) {
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".test.ts") ? [join(d, e.name)] : []);

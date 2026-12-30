@@ -61,9 +61,16 @@ fn answer(models: &Models, id: &Value, wav: &str, vocab: &[&str]) {
 }
 
 /// Performance cores: mixing in the slow ones makes every step wait for them.
+#[cfg(target_os = "macos")]
 fn threads() -> usize {
     let out = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.perflevel0.physicalcpu"]).output();
     out.ok().and_then(|o| String::from_utf8(o.stdout).ok()?.trim().parse().ok()).unwrap_or(4)
+}
+
+/// About the physical cores of a PC (two threads each), at most 4: more hardly helps and leaves less for other apps.
+#[cfg(not(target_os = "macos"))]
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4))
 }
 
 fn main() {

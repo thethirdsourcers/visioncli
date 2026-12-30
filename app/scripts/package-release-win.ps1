@@ -62,6 +62,12 @@ if (Test-Path app/native/windows/build.sh) {
 }
 if (-not (Test-Path app/resources/bin/vcli-win.exe)) { throw "app/resources/bin/vcli-win.exe wasn't built" }
 
+# The TinyASR speech helper and its models land in app/resources/tinyasr; a release needs them, a local build can do without Rust.
+$bash = Join-Path $env:ProgramFiles "Git\bin\bash.exe"
+if (-not (Test-Path $bash)) { $bash = "bash" }
+& $bash scripts/build-tinyasr.sh $Arch; Check "building tinyasr-server.exe"
+if ($env:CI -and -not (Test-Path app/resources/tinyasr/tinyasr-server.exe)) { throw "app/resources/tinyasr/tinyasr-server.exe wasn't built" }
+
 # The Visual C++ runtime DLLs whisper.cpp needs (redistributable), from this machine's System32. They must match the
 # target arch: build each arch on its own runner (windows-latest = x64, windows-11-arm = arm64).
 $machine = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }

@@ -353,6 +353,7 @@ describe("Meeting Notes: processes, engine, microphone", () => {
 
   it("the engine label follows the Voice setting", () => {
     assert.equal(engineLabel("parakeet"), "Parakeet");
+    assert.equal(engineLabel("tinyasr"), "TinyASR");
     assert.equal(engineLabel("whisper:large-v3"), "Whisper large-v3");
     assert.equal(engineLabel("system"), "the system speech engine");
     assert.equal(engineLabel(null), "");

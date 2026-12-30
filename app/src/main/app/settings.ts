@@ -13,6 +13,7 @@ import { SUP } from "../paths";
 import { settings } from "../settings";
 import { VoiceModels } from "../stt";
 import { parakeetFiles, sherpaServer } from "../stt/models";
+import { TinyASREngine } from "../stt/tinyasr";
 import { KokoroEngine } from "../tts";
 import type { Item, SettingsActionName, SettingsActions, SettingsSnapshot } from "../ui/windows";
 import { App } from "./core";
@@ -105,6 +106,7 @@ App.prototype.settingsSnapshot = function (this: App): SettingsSnapshot {
     speechEngine: engine,
     // Offered on every 64-bit machine: choosing it downloads sherpa-onnx and the model (like macOS, where it ships).
     hasParakeet: !!sherpaServer() || process.arch === "x64" || process.arch === "arm64",
+    hasTinyASR: TinyASREngine.available(),
     parakeetReady: engine === "parakeet",
     parakeetDownloaded: !!parakeetFiles(),
     parakeetProgress: this.parakeetProgress,

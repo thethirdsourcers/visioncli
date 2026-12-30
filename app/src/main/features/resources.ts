@@ -14,6 +14,7 @@ export const APP = "VisionCLI app";
 export function processLabel(args: string): string | null {
   if (/kokoro_server/.test(args)) return "Kokoro voice";
   if (/whisper-server/.test(args)) return "Whisper speech model";
+  if (/tinyasr-server/.test(args)) return "TinyASR speech model";
   if (/sherpa-onnx|parakeet/i.test(args)) return "Parakeet speech model";
   if (/\sbrowserd(\s|$)/.test(args)) return "Browser control";
   if (/visioncli-mcp|[\\/]server[\\/]index\.m?js|visioncli[\\/]dist[\\/]index\.js/i.test(args)) return "VisionCLI tools (MCP server)";

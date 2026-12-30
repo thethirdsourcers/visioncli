@@ -95,8 +95,9 @@ export interface SettingsSnapshot {
   kokoroInstalled: boolean;
   kokoroProblem: string | null;        // Kokoro is installed but failed to start (the last error)
   installStatus: string | null;        // "Downloading Kokoro voices… 42%"
-  speechEngine: string;                // "parakeet" | "whisper:<model>" | "system"
+  speechEngine: string;                // "parakeet" | "tinyasr" | "whisper:<model>" | "system"
   hasParakeet: boolean;
+  hasTinyASR: boolean;
   parakeetReady: boolean;
   parakeetDownloaded: boolean;
   parakeetProgress: number | null;     // 0…1 while it downloads
@@ -191,7 +192,7 @@ export interface SettingsActions {
   selectVoice: string | null;          // null = the system voice; plays a sample
   installKokoro: undefined;
   installWhisper: undefined;
-  chooseSpeech: string;                // "parakeet" | "whisper:<model>" | "system"
+  chooseSpeech: string;                // "parakeet" | "tinyasr" | "whisper:<model>" | "system"
   editVocabulary: undefined;
   setAudioDevice: { input: boolean; id: string | null };
   testSpeaker: undefined;

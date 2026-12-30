@@ -63,7 +63,7 @@ export interface SystemAudio {
 // ── stt/: transcription (Voice.swift WhisperEngine, ParakeetEngine; App+Voice.chooseSpeechEngine) ────────────────
 
 export interface SpeechEngine {
-  readonly name: string;         // "parakeet" | "whisper:<model>" | "system"
+  readonly name: string;         // "parakeet" | "tinyasr" | "whisper:<model>" | "system"
   ready(): Promise<boolean>;
   transcribe(wav: string, vocabulary: string[], partial?: boolean): Promise<string>;
   stop(): void;
@@ -72,7 +72,7 @@ export interface SpeechEngine {
 export interface SpeechEngines {
   /** The engine for the user's setting, falling back like macOS (parakeet → whisper → system). */
   choose(setting: string): Promise<SpeechEngine>;
-  available(): Promise<{ parakeet: boolean; whisper: string[]; system: boolean }>;
+  available(): Promise<{ parakeet: boolean; tinyasr: boolean; whisper: string[]; system: boolean }>;
 }
 
 // ── tts/: speaking (Speech.swift Speaker, KokoroEngine) ──────────────────────────────────────────────────────────

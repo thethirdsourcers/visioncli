@@ -158,6 +158,7 @@ function transcription(): Child {
   const engine = s.speechEngine;
   const list: Child[] = [];
   if (s.hasParakeet) list.push(choice(engine === "parakeet", "Parakeet (recommended)", "Most accurate, runs on your computer, knows your project's names. " + (s.parakeetDownloaded ? "Already on your computer." : "Downloads about 540 MB once."), () => act("chooseSpeech", "parakeet")));
+  if (s.hasTinyASR) list.push(choice(engine === "tinyasr", "TinyASR", "Fastest and lightest, runs on your computer. No download. Less accurate with code words and names than Parakeet.", () => act("chooseSpeech", "tinyasr")));
   for (const m of s.whisperModels) list.push(choice(engine === `whisper:${m}`, `Whisper ${m}`, whisperDetail(m), () => act("chooseSpeech", `whisper:${m}`)));
   if (!s.whisperModels.length) list.push(choice(engine.startsWith("whisper"), "Whisper", "Runs on your computer, good with accents. Downloads about 490 MB.", () => act("chooseSpeech", "whisper:small.en")));
   if (s.systemSpeech) list.push(choice(engine === "system", "System (built in)", "No download. Less accurate with code words and names.", () => act("chooseSpeech", "system")));

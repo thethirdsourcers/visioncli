@@ -11,6 +11,8 @@ ARCH="${1:-$(node -p 'process.arch')}"
 OUT=release
 mkdir -p "$OUT"
 
+sh scripts/build-tinyasr.sh "$ARCH"
+[ -z "$CI" ] || ls app/resources/tinyasr/tinyasr-server # a release needs it; a local build can do without Rust
 npm ci --no-audit --no-fund --loglevel=error # the MCP server bundle (build/server) comes from ../src
 cd app
 npm ci --no-audit --no-fund --loglevel=error

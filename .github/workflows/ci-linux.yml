@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - "app/**"
+      - "overlay/helpers/tinyasr/**"
+      - "scripts/build-tinyasr.sh"
       - "src/**"
       - "tests/**"
       - "package.json"
@@ -55,3 +57,18 @@ jobs:
       - run: cd app && npm ci && npm test
       - name: Package (unpacked dir, no installers)
         run: cd app && npx electron-builder --linux dir --publish never && ls dist/linux-unpacked dist/linux-unpacked/resources
+
+  # The bundled speech helper, built and transcribing a short recording on each kind of machine the release uses.
+  tinyasr:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: sh scripts/build-tinyasr.sh ${{ matrix.arch }} && ls -l app/resources/tinyasr

@@ -31,7 +31,7 @@ export interface Probe {
   startAtLogin: boolean;
   atspi: boolean;
   desktopProblem: string | null;
-  speech: { parakeet: boolean; whisper: string[]; system: boolean };
+  speech: { parakeet: boolean; tinyasr: boolean; whisper: string[]; system: boolean };
   tmux: boolean;
   tools: Record<AssistantId, ToolsStatus>;
 }
@@ -65,7 +65,7 @@ const noTools = (): Record<AssistantId, ToolsStatus> => ({
 
 App.prototype.probe = {
   at: 0, inputs: [], outputs: [], startAtLogin: false, atspi: false, desktopProblem: null,
-  speech: { parakeet: false, whisper: [], system: false }, tmux: false, tools: noTools(),
+  speech: { parakeet: false, tinyasr: false, whisper: [], system: false }, tmux: false, tools: noTools(),
 };
 App.prototype.setupBusy = {};
 
@@ -77,7 +77,7 @@ App.prototype.refreshProbe = function (this: App, force = false) {
     const [inputs, outputs, startAtLogin, atspi, desktopProblem, speech, tmux] = await Promise.all([
       this.audio.inputs().catch(() => []), this.audio.outputs().catch(() => []), this.autostart.isEnabled().catch(() => false),
       this.ax.available().catch(() => false), this.desktop.problem().catch(() => null),
-      this.engines.available().catch(() => ({ parakeet: false, whisper: [], system: false })), isWindows() ? Promise.resolve(false) : hasTmux(),
+      this.engines.available().catch(() => ({ parakeet: false, tinyasr: false, whisper: [], system: false })), isWindows() ? Promise.resolve(false) : hasTmux(),
     ]);
     // A copy: probe starts out as the prototype's shared default.
     this.probe = { ...this.probe, at: Date.now(), inputs, outputs, startAtLogin, atspi, desktopProblem, speech, tmux };
@@ -99,7 +99,7 @@ App.prototype.setupChecks = function (this: App): SetupChecks {
   if (isWindows()) {
     const checks = windowsChecks({ inputs: p.inputs, keyboard: this.hotkeyInfo, desktopProblem: p.desktopProblem, inputBackend: this.inputBackend ?? null,
       uia: p.atspi, windowsTerminal: !!which("wt"), wezterm: !!which("wezterm"), busy });
-    if (!p.speech.parakeet && !p.speech.whisper.length) {
+    if (!p.speech.parakeet && !p.speech.tinyasr && !p.speech.whisper.length) {
       checks.transcription = { state: "pending", detail: busy.transcription ?? "No speech model on this computer yet",
         fix: "Download the speech model (~150 MB)", busy: !!busy.transcription };
     }
@@ -128,7 +128,7 @@ App.prototype.setupChecks = function (this: App): SetupChecks {
   checks.terminal = p.tmux || which("kitty") || which("wezterm")
     ? { state: "done", detail: p.tmux ? "tmux found: VisionCLI can type into the CLI's terminal" : "kitty / WezTerm found" }
     : { state: "optional", detail: "No tmux: VisionCLI types into your terminal window with the keyboard instead", command: this.installCommand() };
-  if (!p.speech.parakeet && !p.speech.whisper.length) {
+  if (!p.speech.parakeet && !p.speech.tinyasr && !p.speech.whisper.length) {
     checks.transcription = { state: "pending", detail: busy.transcription ?? "No speech model on this computer yet",
       fix: "Download the speech model (~150 MB)", busy: !!busy.transcription };
   }

@@ -13,7 +13,7 @@ In the `build` job of `.github/workflows/release-windows.yml`, when the secret a
 
 1. `package-release-win.ps1 -Stage unpacked` packs the app (`app/dist/win-unpacked`, or `win-arm64-unpacked`).
 2. That folder is uploaded as a workflow artifact and sent to SignPath with artifact configuration **`app`**
-   (`artifact-configuration.xml`): `VisionCLI.exe` and `resources/bin/vcli-win.exe` are signed.
+   (`artifact-configuration.xml`): `VisionCLI.exe`, `resources/bin/vcli-win.exe` and `resources/tinyasr/tinyasr-server.exe` are signed.
 3. `-Stage installer -Unpacked app/dist/signed-unpacked` builds the NSIS installer around the signed files.
 4. The installer goes to SignPath with artifact configuration **`installer`** (`artifact-configuration-installer.xml`)
    and the signed one replaces it in `release/`.

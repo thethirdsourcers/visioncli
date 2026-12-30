@@ -11,7 +11,7 @@ export type Assistant = "claude" | "antigravity" | "gemini";
 export interface SettingsShape {
   speak: boolean;
   model: string;                 // Claude alias; "default" = the CLI's own
-  stt: string;                   // "parakeet" | "whisper" | "whisper:<model>" | "system"
+  stt: string;                   // "parakeet" | "tinyasr" | "whisper" | "whisper:<model>" | "system"
   whisperModel: string;
   tts: string;                   // "kokoro" | "system"
   speechSpeed: number;

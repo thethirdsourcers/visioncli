@@ -84,7 +84,7 @@ export const VoiceModels = {
     try { writeFileSync(VoiceModels.pidFile, pids + `${pid}\n`); } catch {}
   },
 
-  /** Kill helpers left over from a previous run (only if they're still whisper-server / sherpa / kokoro processes). */
+  /** Kill helpers left over from a previous run (only if they're still whisper-server / sherpa / tinyasr / kokoro processes). */
   killStrays() {
     if (strays) return;
     strays = true;
@@ -99,7 +99,7 @@ export const VoiceModels = {
       }
       let cmd = "";
       try { cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " "); } catch { continue; }
-      if (/whisper-server|sherpa-onnx|kokoro_server|kokoro-onnx/.test(cmd)) {
+      if (/whisper-server|sherpa-onnx|tinyasr-server|kokoro_server|kokoro-onnx/.test(cmd)) {
         try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} }
         log(`killed stray helper ${pid}`);
       }
@@ -130,8 +130,8 @@ export function exeNames(name: string, platform: string = process.platform): str
   return platform === "win32" && !/\.(exe|cmd|bat)$/i.test(name) ? [`${name}.exe`] : [name];
 }
 
-/** A tasklist CSV row of one of our helpers (whisper-server.exe, sherpa-onnx-….exe, uv.exe running Kokoro). */
-export const isHelperImage = (row: string) => /^"(whisper-server|sherpa-onnx[^"]*|uv)\.exe"/i.test(row.trim());
+/** A tasklist CSV row of one of our helpers (whisper-server.exe, sherpa-onnx-….exe, tinyasr-server.exe, uv.exe running Kokoro). */
+export const isHelperImage = (row: string) => /^"(whisper-server|sherpa-onnx[^"]*|tinyasr-server|uv)\.exe"/i.test(row.trim());
 
 /** Windows: the process and everything it started (uv → python). */
 function killTree(pid: number) {

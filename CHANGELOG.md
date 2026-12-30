@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0
+
+macOS, Linux and Windows.
+
+- **Several steps in one go:** when the assistant already knows the next steps, such as filling three fields and clicking Save, it sends up to 10 of them together. You approve the whole list once, and it's much faster than one step at a time. Every step is still checked when it runs. The list stops at the first problem: you press Esc, a password field or a sensitive app comes up, or a button is gone. The assistant is then told what was and wasn't done.
+- **macOS: typing after a keyboard shortcut works.** Text the assistant typed right after a ⌘ shortcut could get lost, or trigger menu commands.
+
+New on Linux and Windows (macOS got these in 0.13.0):
+
+- **TinyASR speech recognition:** a new choice in Settings → Voice. It's the fastest and lightest local engine and is included in the app, so voice now works right after installing, with no download. English only. Parakeet is still better at spelling class names and product names.
+- **Claude backup:** a leftover lock from an interrupted backup no longer makes every later one fail. Settings shows the space your backups use.
+- **Lighter usage counting:** adding up today's Claude tokens no longer freezes the app for a few seconds on busy days.
+- **More exact clicks:** clicking a button or field by name lands on its middle instead of its top-left corner.
+
 ## 0.13.0
 
 macOS only. For Linux and Windows, download [0.12.0](https://github.com/thethirdsourcers/visioncli/releases/tag/v0.12.0).

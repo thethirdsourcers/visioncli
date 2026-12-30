@@ -34,6 +34,7 @@ App.prototype.meetingShortcut = shortcutLabel(DEFAULT_SHORTCUTS.meeting); // or 
 export function engineLabel(name: string | undefined | null): string {
   if (!name) return "";
   if (name === "parakeet") return "Parakeet";
+  if (name === "tinyasr") return "TinyASR";
   if (name.startsWith("whisper:")) return `Whisper ${name.slice(8)}`;
   if (name === "whisper") return "Whisper";
   return "the system speech engine";
@@ -71,7 +72,7 @@ App.prototype.startMeeting = async function (this: App, project: string, fromLau
   this.wakeVoice();
   const engine = this.engine;
   const avail = await this.engines.available().catch(() => null);
-  if (!engine || (avail && !avail.parakeet && !avail.whisper.length)) {
+  if (!engine || (avail && !avail.parakeet && !avail.tinyasr && !avail.whisper.length)) {
     this.state.question = "Meeting Notes";
     this.flash("Meeting Notes needs speech recognition: install Parakeet or Whisper (Settings → Voice).", 10);
     return;
