@@ -30,6 +30,20 @@ newest_with() { # <file-name suffix> → tag
 MAC_TAG=$(newest_with "-macos.dmg")
 WIN_TAG=$(newest_with "-windows-x64.exe")
 LIN_TAG=$(newest_with "-linux-x86_64.AppImage")
+# The repositories live in a git branch, and a git push rejects files over 100 MB: the newest release whose packages fit,
+# so people who install with apt or dnf keep a working repository when a release outgrows it.
+repo_tag() {
+  past=no
+  for t in $releases; do
+    [ "$t" = "$TAG" ] && past=yes
+    [ "$past" = yes ] || continue
+    fits=$(gh release view "$t" --json assets --jq '[.assets[] | select(.name | test("[.](deb|rpm)$")) | .size] | length > 0 and max < 95 * 1048576' 2>/dev/null)
+    if [ "$fits" = true ]; then echo "$t"; return; fi
+  done
+  echo "$LIN_TAG"
+}
+REPO_TAG=$(repo_tag)
+[ "$REPO_TAG" = "$LIN_TAG" ] || echo "::warning::The apt and dnf repositories stay at $REPO_TAG: $LIN_TAG's packages are over GitHub's 100 MB file limit."
 echo "Downloads: macOS $MAC_TAG, Windows $WIN_TAG, Linux $LIN_TAG"
 
 rm -rf "$OUT"
@@ -54,10 +68,9 @@ if [ -n "${PACKAGES_GPG_PRIVATE_KEY:-}" ]; then
   gpg --batch --armor --export "$KEYID" > "$OUT/public.key"
 
   mkdir -p "$OUT/pool/main" "$OUT/rpm"
-  gh release download "$LIN_TAG" -p '*.deb' -D "$OUT/pool/main"
+  gh release download "$REPO_TAG" -p '*.deb' -D "$OUT/pool/main"
   # Releases before 0.10.5 have no .rpm files: then only the apt repository is built.
-  gh release download "$LIN_TAG" -p '*.rpm' -D "$OUT/rpm" 2>/dev/null || echo "::notice::$LIN_TAG has no .rpm files: dnf repository skipped."
-  # A git push rejects files over 100 MB, and gh-pages is a git branch.
+  gh release download "$REPO_TAG" -p '*.rpm' -D "$OUT/rpm" 2>/dev/null || echo "::notice::$REPO_TAG has no .rpm files: dnf repository skipped."
   big=$(find "$OUT/pool" "$OUT/rpm" -type f -size +95M)
   if [ -n "$big" ]; then
     echo "::warning::Package repositories skipped: over GitHub's 100 MB file limit for gh-pages: $big"
